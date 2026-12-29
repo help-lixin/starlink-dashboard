@@ -1,0 +1,54 @@
+# starlink-dashboard 基础设施事实（Phase 0 核实 · 2026-12）
+
+> 本文档为重构期间的部署/联调依据，所有结论均经实测验证。
+
+## 1. 服务器拓扑（实测确认）
+
+| 节点          | 地址           | 职责                                                                                                                                                                         |
+| ------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 120.53.234.50 | 内网 10.2.0.10 | **nginx 边缘节点**：80→443 301、443(HTTPS)、5000(HTTP) 三个监听共用同一 server block（`server_name astro.hk.cn www.astro.hk.cn`）；托管前端静态产物 `/usr/share/nginx/html/` |
+| 82.156.148.56 | 内网 10.2.4.14 | **全部后端**：gateway `:9000`、passport(authorization-service) `:8080`、system-service 等                                                                                    |
+
+- nginx 反代：`location /api/ → http://gateway/`（upstream 10.2.4.14:9000，**proxy_pass 末尾带 /，/api 前缀被剥掉**）；`location /passport/ → http://passport/`（upstream 10.2.4.14:8080，不剥前缀）。
+- 公网可达入口：`http://120.53.234.50:5000/**`（IP 直连 default server，/api 与 /passport 均生效）与 `https://...443`。
+- 82.156.148.56 的 9000/8080 **被安全组拦截，公网不可直连**（本地实测 timeout）。
+- 域名 `starlink.lixin.help` / `astro.hk.cn` 均无公网 A 记录（DNS NXDOMAIN）；证书 CN=astro.hk.cn（Let's Encrypt，acme.sh 自动续签覆盖 conf）。
+- 本地与 SNI=astro.hk.cn 的 443 握手被 reset（疑似运营商 SNI 干扰）；SNI=starlink.lixin.help 可通但证书不匹配。**本地联调一律走 5000 端口 HTTP，不碰 443。**
+
+## 2. 本地 T2 联调方式（最终方案）
+
+```
+浏览器 → localhost:8000 (umi dev proxy)
+  ├─ /api/**     → strip 首段 /api → http://120.53.234.50:5000/api/**    → gateway
+  └─ /passport/** → 不重写           → http://120.53.234.50:5000/passport/** → passport
+```
+
+- 无需 SSH 隧道、无需 hosts、无证书问题。
+- passport Cookie：`JSESSIONID; Path=/; HttpOnly`（**无 Domain 属性，host-only**）→ 经本地 proxy 中转浏览器正常存储，withCredentials 行为与生产一致。
+- 应急备份：SSH 隧道 `ssh -f -N -L 19000:10.2.4.14:9000 -L 18080:10.2.4.14:8080 ubuntu@120.53.234.50`。
+
+## 3. 远程构建环境（实测确认）
+
+- Node：nvm 管理，default = **v24.22.1**（另有 v20.20.2），npm 11.19.1。
+- **非交互 SSH shell 没有 node**（nvm 只在 .bashrc 交互加载）→ 远程脚本必须先 `source ~/.nvm/nvm.sh`。
+- npm registry：`https://mirrors.tencentyun.com/npm`（腾讯云内网镜像，速度快）。
+- git：`/opt/starlink-dashboard` checkout 在 astro，能正常 fetch GitHub（新分支/tag 已同步成功）。
+- 磁盘余量 13G、内存 3.6G（构建大项目留意内存，可加 NODE_OPTIONS=--max-old-space-size）。
+- SSH 免密：`ssh ubuntu@120.53.234.50`、`ssh ubuntu@82.156.148.56`。
+
+## 4. Git 基线（已固化）
+
+| 分支/tag               | 说明                                     |
+| ---------------------- | ---------------------------------------- |
+| `astro` @ 3329256      | 线上版本（=main+2 提交），冻结，回滚基线 |
+| tag `legacy-vue-final` | 指向 3329256，已推送                     |
+| `rebuild/webui-arch`   | 新版开发分支，已从 astro 切出并推送      |
+| `main` @ f100d9e       | 落后旧基线，本次不动                     |
+
+## 5. 部署流程（Phase 5 执行）
+
+1. 本地 push `rebuild/webui-arch` → 服务器 `git fetch && git checkout origin/rebuild/webui-arch`（或本地 pull）。
+2. `source ~/.nvm/nvm.sh && npm ci && npm run build`（registry 已配腾讯镜像）。
+3. 产物先验证（T3 预发）→ 备份 `/usr/share/nginx/html` → `dist-backup-<日期>` → 覆盖。
+4. nginx 仅需追加：`location = /index.html { add_header Cache-Control "no-cache"; }`。
+5. 回滚：恢复备份目录，~1 分钟。

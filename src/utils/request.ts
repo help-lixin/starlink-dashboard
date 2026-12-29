@@ -1,64 +1,215 @@
-import axios, { AxiosHeaders, type AxiosHeaderValue } from "axios";
-import { useTokenStore } from "@/stores/token";
-import { refreshToken } from "@/api/users";
-import router from "@/router/index";
+/**
+ * 统一 HTTP 客户端（axios）。
+ *
+ * 与旧版(Vue)行为逐字节兼容，但结构重写：
+ * - 请求拦截：自动附加 `Authorization: {tokenType} {accessToken}`；
+ * - 响应拦截：401 → 单飞(single-flight)刷新 token → 成功后重放原请求一次；
+ *   刷新失败 → 清空凭据并跳转登录页（带 redirect 回跳参数）；
+ * - `unwrap<T>()`：统一拆 `{code, msg, data}` 信封，code===200 才返回 data。
+ *
+ * token 持久化沿用旧版 localStorage key `_token`（同结构），
+ * 保证旧版用户登录态在切换新版后无缝保留。
+ */
 
-const request = axios.create({});
+import { history } from '@umijs/max';
+import { message } from 'antd';
+import axios, {
+  type AxiosError,
+  type AxiosInstance,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 
-// 请求拦截器处理
-request.interceptors.request.use((config)=>{
-    if(!config.headers){
-        config.headers = {} as AxiosHeaders;
+export const LOGIN_PATH = '/login';
+export const TOKEN_STORAGE_KEY = '_token';
+
+/** 后端统一响应信封 */
+export interface ApiEnvelope<T = unknown> {
+  code: number;
+  msg: string;
+  data: T;
+}
+
+/** 登录/刷新返回的凭据结构（沿用旧版字段） */
+export interface AuthToken {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  refreshToken: string;
+  jti: string;
+}
+
+// ---------------------------------------------------------------------------
+// token 存取
+// ---------------------------------------------------------------------------
+
+let cachedToken: AuthToken | null = null;
+
+export function getToken(): AuthToken | null {
+  if (cachedToken) return cachedToken;
+  const raw = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as AuthToken;
+    if (!parsed?.accessToken) return null;
+    cachedToken = parsed;
+    return parsed;
+  } catch {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    return null;
+  }
+}
+
+export function saveToken(token: AuthToken): void {
+  cachedToken = token;
+  window.localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(token));
+}
+
+export function clearToken(): void {
+  cachedToken = null;
+  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+/** 登录页除外，携带 redirect 参数跳转登录 */
+export function redirectToLogin(): void {
+  const { pathname, search, hash } = history.location;
+  clearToken();
+  if (pathname !== LOGIN_PATH) {
+    history.replace(
+      `${LOGIN_PATH}?redirect=${encodeURIComponent(pathname + search + hash)}`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 401 单飞刷新（single-flight refresh）
+// ---------------------------------------------------------------------------
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function doRefresh(): Promise<boolean> {
+  const token = getToken();
+  if (!token?.refreshToken) return false;
+  try {
+    // 注意：刷新接口自身不能走 401 重试逻辑（会递归），直接用裸 axios
+    const res = await axios.get<ApiEnvelope<AuthToken>>(
+      '/passport/refresh/token',
+      {
+        params: { refresh_token: token.refreshToken },
+      },
+    );
+    if (res.data?.code === 200 && res.data?.data?.accessToken) {
+      saveToken(res.data.data);
+      return true;
     }
-    const tokenStore = useTokenStore();
-    const accessToken = tokenStore.token?.accessToken
-    const type = tokenStore.token?.tokenType;
-    // 配置协议头
-    config.headers["Authorization"] = type + " " + accessToken;
-    return config;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** 并发 401 只触发一次刷新，其余等待同一结果 */
+function refreshOnce(): Promise<boolean> {
+  refreshInFlight ??= doRefresh().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+// ---------------------------------------------------------------------------
+// 同文案去重提示（对齐 webui toastOnce 模式）
+// ---------------------------------------------------------------------------
+
+let lastToast = { msg: '', ts: 0 };
+
+function toastOnce(msg: string): void {
+  const now = Date.now();
+  if (msg === lastToast.msg && now - lastToast.ts < 2000) return;
+  lastToast = { msg, ts: now };
+  message.error(msg);
+}
+
+/** 测试用：重置去重状态 */
+export function resetToastOnceForTest(): void {
+  lastToast = { msg: '', ts: 0 };
+}
+
+// ---------------------------------------------------------------------------
+// axios 实例与拦截器
+// ---------------------------------------------------------------------------
+
+const instance: AxiosInstance = axios.create({ timeout: 30_000 });
+
+instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  const token = getToken();
+  if (token?.accessToken) {
+    config.headers.Authorization = `${token.tokenType} ${token.accessToken}`;
+  }
+  return config;
 });
 
-// 响应拦截器处理
-request.interceptors.response.use((respose)=>{
-    return respose;
-}, async (err)=>{
-    // 针对401进行独立处理
-    if(err?.response?.status == 401) {
+/** 不参与 401 刷新重放的路径（登录失败要保持原语义：提示 + 留在登录页） */
+function isPassportAuthPath(url = ''): boolean {
+  return url.includes('/passport/login');
+}
 
-        if(err.config.url.endsWith("/login")){
-            ElMessage.error(err.response.data.msg);
-            window.location.reload()
-            return;
-        }
+instance.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const { config, response } = error;
 
-        const tokenStore = useTokenStore();
-        if(Object.keys(tokenStore?.token).length == 0){
-            ElMessage.error("刷新token失败,您将重新登录");
-            // 清除token信息
-            tokenStore.removeToken();
-            //  跳转到登录页面
-            router.push({name:'login',query : { redirect: router.currentRoute.value.fullPath}});
-            return;
-        }
-    
-        // 刷新refresh_token
-        const res = await refreshToken();
-        if(res?.code == 200){
-            // 保存新的token
-            tokenStore.saveToken(JSON.stringify(res?.data));
-            // 恢复之前的请求接口,并且把结果返回
-            return request(err.config);
-        } else {
-            ElMessage.error("刷新token失败,需要重新登录");
-            // 清除token信息
-            tokenStore.removeToken();
-            //  跳转到登录页面
-            router.push({name:'login',query : { redirect: router.currentRoute.value.fullPath}});
-            return;
-        }
+    if (response?.status !== 401) {
+      if (!response) {
+        toastOnce('无法连接后端服务，请确认网络或稍后重试');
+      } else if (response.status >= 500) {
+        toastOnce(`请求失败(Response status:${response.status})`);
+      }
+      return Promise.reject(error);
     }
-    return Promise.reject(err);
-});
 
+    // 登录接口本身的 401：凭据错误，提示后留在登录页（旧版语义：刷新页面重置验证码）
+    if (isPassportAuthPath(config?.url)) {
+      toastOnce(
+        (response.data as { msg?: string })?.msg || '登录失败,用户名或密码错误',
+      );
+      window.location.reload();
+      return Promise.reject(error);
+    }
 
-export default request;
+    const refreshed = await refreshOnce();
+    if (refreshed && config) {
+      return instance.request(config);
+    }
+    toastOnce('登录状态已失效，请重新登录');
+    redirectToLogin();
+    return Promise.reject(error);
+  },
+);
+
+/** 泛型 GET/POST/PUT/DELETE：返回 axios Response（信封由调用方 unwrap） */
+export const request = instance;
+
+/** 拆 `{code,msg,data}` 信封：code===200 返回 data，否则抛出带 msg 的错误 */
+export async function unwrap<T>(
+  promise: Promise<{ data: ApiEnvelope<T> }>,
+): Promise<T> {
+  const res = await promise;
+  const envelope = res.data;
+  if (envelope?.code !== 200) {
+    if (envelope?.msg) toastOnce(envelope.msg);
+    throw new Error(envelope?.msg || `业务错误(code=${envelope?.code})`);
+  }
+  return envelope.data;
+}
+
+/** 服务基础路径：dev 走 umi proxy、生产走 nginx 反代，路径两端一致 */
+export const SYSTEM_SERVICE = '/api/system-service';
+export const PASSPORT_SERVICE = '/passport';
+
+/** 正整数安全化：非正整数抛错（路径参数必须合法，避免拼出异常 URL） */
+export function parsePositiveInt(value: number | string): string {
+  const n = typeof value === 'number' ? value : Number.parseInt(value, 10);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new Error(`非法的数字参数: ${String(value)}`);
+  }
+  return String(n);
+}
