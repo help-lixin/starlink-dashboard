@@ -155,6 +155,72 @@ export interface OptionItem {
   label: string;
 }
 
+// ===========================================================================
+// astro-service 资料列表（档案管理页，契约见 astro-parent ProfileController）
+// ===========================================================================
+
+/** 资料文件夹（t_profile_folder） */
+export interface AstroProfileFolder {
+  id: string;
+  name: string;
+  createdAtMillis?: number;
+  updatedAtMillis?: number;
+  /** 仅快照行携带墓碑标记；管理列表接口只返回活行 */
+  deleted?: boolean;
+  deletedAtMillis?: number | null;
+}
+
+/** 资料（t_profile_document，盘主档案） */
+export interface AstroProfileDocument {
+  id: string;
+  /** 所属文件夹；null = 根目录散落资料 */
+  folderId?: string | null;
+  name: string;
+  /** 0 其他 / 1 男 / 2 女（与 app 端 ProfileGender.index 一致） */
+  gender: number;
+  /** 出生时刻 epoch 毫秒（与 app 端同语义：本地墙钟按 UTC+8 解释） */
+  birthMillis: number;
+  /** 时区标签，如 `UTC +8`（与 app 端 GmtOffsetCatalog 标签风格一致） */
+  gmtLabel: string;
+  isDst: boolean;
+  place: string;
+  /** 经度度分标签，如 `112°E33'` */
+  lonLabel: string;
+  /** 纬度度分标签，如 `27°N59'` */
+  latLabel: string;
+  createdAtMillis?: number;
+  updatedAtMillis?: number;
+  /** 仅快照行携带墓碑标记；管理列表接口只返回活行 */
+  deleted?: boolean;
+  deletedAtMillis?: number | null;
+}
+
+/** /astro/profile/list 响应：活文件夹 + 活资料（不含墓碑） */
+export interface AstroProfileList {
+  folders: AstroProfileFolder[];
+  documents: AstroProfileDocument[];
+}
+
+/** 资料新增/编辑请求（add 不带 id；update 必带 id） */
+export interface AstroProfileSaveRequest {
+  id?: string;
+  folderId?: string | null;
+  name: string;
+  gender: number;
+  birthMillis: number;
+  gmtLabel: string;
+  isDst: boolean;
+  place: string;
+  lonLabel: string;
+  latLabel: string;
+}
+
+/** 资料夹保存请求（id 空=新建，非空=重命名） */
+export interface AstroFolderSaveRequest {
+  id?: string;
+  name: string;
+}
+
 /** passport login/captcha 响应（登录成功时 data 为 token） */
 export type LoginResponse = ApiEnvelope<{ token?: AuthTokenLike }>;
 interface AuthTokenLike {

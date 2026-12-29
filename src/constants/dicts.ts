@@ -38,6 +38,13 @@ export const VISIBLE_DICTS: DictItem[] = [
   { value: '1', label: '隐藏' },
 ];
 
+/** 资料列表性别（astro-service，与 app 端 ProfileGender 一致）：0=其他 1=男 2=女 */
+export const ASTRO_GENDER_DICTS: DictItem[] = [
+  { value: '0', label: '其他' },
+  { value: '1', label: '男' },
+  { value: '2', label: '女' },
+];
+
 /** 权限码（与后端菜单 perms 字段一致，为 URL 路径形式） */
 export const PERMS = {
   user: {
@@ -55,5 +62,13 @@ export const PERMS = {
     add: '/system/menu/add',
     edit: '/system/menu/edit',
     del: '/system/menu/del/*',
+  },
+  astroProfile: {
+    list: '/astro/profile/list',
+    add: '/astro/profile/add',
+    edit: '/astro/profile/update',
+    del: '/astro/profile/delete/*',
+    folderSave: '/astro/profile/folder/save',
+    folderDel: '/astro/profile/folder/delete/*',
   },
 } as const;

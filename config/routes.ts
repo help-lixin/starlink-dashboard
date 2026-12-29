@@ -12,12 +12,13 @@
  *
  * ---------------------------------------------------------------------------
  * 路由路径与旧版(Vue)逐字一致（见 tag legacy-vue-final:src/router/index.ts）：
- *   /login  /  /about  /system/{user,role,menu}/index  404
+ *   /login  /  /about  /system/{user,role,menu}/index  /astro/profile/index  404
  *
- * 动态裁剪说明：/system/** 三条路由在此静态声明（保证 component 映射存在），
- * 实际是否可达由后端 /getRouters 返回结果在 src/app.tsx 的 patchClientRoutes 中
- * 运行时裁剪 —— 与旧版「动态路由 + removeRoute」语义等价。
- * 侧边菜单不使用本文件的 name/icon，而是由 /system/menu/menuTree 数据驱动（见 app.tsx layout）。
+ * 动态裁剪说明：/system/** 与 /astro/** 路由在此静态声明（保证 component 映射
+ * 存在），实际是否可达由后端 /getRouters 返回结果在 src/app.tsx 的
+ * patchClientRoutes 中运行时裁剪 —— 与旧版「动态路由 + removeRoute」语义等价。
+ * 侧边菜单不使用本文件的 name/icon，而是由 /system/menu/menuTree 数据驱动
+ * （见 app.tsx layout）。
  */
 export default [
   {
@@ -51,6 +52,11 @@ export default [
     path: '/system/menu/index',
     name: 'menu',
     component: './system/menu',
+  },
+  {
+    path: '/astro/profile/index',
+    name: 'astroProfile',
+    component: './astro/profile',
   },
   {
     path: '/',

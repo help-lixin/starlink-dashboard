@@ -199,6 +199,7 @@ export async function unwrap<T>(
 
 /** 服务基础路径：dev 走 umi proxy、生产走 nginx 反代，路径两端一致 */
 export const SYSTEM_SERVICE = '/api/system-service';
+export const ASTRO_SERVICE = '/api/astro-service';
 export const PASSPORT_SERVICE = '/passport';
 
 /** 正整数安全化：非正整数抛错（路径参数必须合法，避免拼出异常 URL） */

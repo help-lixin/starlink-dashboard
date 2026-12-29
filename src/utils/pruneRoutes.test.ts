@@ -71,6 +71,24 @@ describe('pruneRoutes', () => {
     expect(pruned).toHaveLength(4); // login / home / about / 404
   });
 
+  it('astro 路由：授权保留、未授权剔除', () => {
+    const withAstro = [
+      ...staticRoutes,
+      { path: '/astro/profile/index', name: 'astroProfile' },
+    ];
+    // 已授权（getRouters 返回档案管理菜单）→ 保留
+    const granted = pruneRoutes(
+      withAstro,
+      buildAuthorizedPaths([{ component: 'astro/profile/index' }]),
+    );
+    expect(granted.map((r) => r.path)).toContain('/astro/profile/index');
+    // 未授权 → 剔除（不可达 = 404），非候选路由不受影响
+    const pruned = pruneRoutes(withAstro, new Set());
+    expect(pruned.map((r) => r.path)).not.toContain('/astro/profile/index');
+    expect(pruned.map((r) => r.path)).toContain('/login');
+    expect(pruned.map((r) => r.path)).toContain('/*');
+  });
+
   it('纯函数：不修改入参', () => {
     const original = structuredClone(staticRoutes);
     pruneRoutes(staticRoutes, new Set());
