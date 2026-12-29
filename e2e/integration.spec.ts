@@ -71,8 +71,12 @@ test.describe
       await expect(page.getByText('系统管理', { exact: true })).toBeVisible({
         timeout: 20_000,
       });
+      // 侧边菜单组默认折叠：展开后断言子菜单链接可见
+      await page.getByText('系统管理', { exact: true }).click();
       // 修复点：子菜单 href 必须是绝对路径（不再出现 /_1/xxx）
-      await expect(page.locator('a[href="/system/user/index"]')).toBeVisible();
+      await expect(page.locator('a[href="/system/user/index"]')).toBeVisible({
+        timeout: 10_000,
+      });
       await expect(page.locator('a[href="/system/role/index"]')).toBeVisible();
       await expect(page.locator('a[href="/system/menu/index"]')).toBeVisible();
       // 星盘管理组保留显示（决策 B：点击 404 属预期，下一迭代实现）
