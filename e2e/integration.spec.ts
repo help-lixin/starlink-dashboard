@@ -122,7 +122,7 @@ test.describe
         .fill('E2eTest123');
       await page.getByPlaceholder('请输入手机号码').fill('13800000000');
       await page.getByPlaceholder('请输入邮箱').fill('e2e@test.local');
-      await page.getByRole('button', { name: '确 定' }).click();
+      await page.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('新增成功')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole('cell', { name: tmpUserName })).toBeVisible({
         timeout: 10_000,
@@ -132,7 +132,7 @@ test.describe
     test('用户管理：搜索临时用户', async () => {
       await page.goto('/system/user/index', { waitUntil: 'domcontentloaded' });
       await page.getByPlaceholder('用户名称').fill(tmpUserName);
-      await page.getByRole('button', { name: '搜 索' }).click();
+      await page.getByRole('button', { name: /搜\s*索/ }).click();
       await expect(page.getByRole('cell', { name: tmpUserName })).toBeVisible({
         timeout: 10_000,
       });
@@ -147,7 +147,7 @@ test.describe
       const row = page.getByRole('row', { name: new RegExp(tmpUserName) });
       await row.getByText('修改', { exact: true }).click();
       await page.getByPlaceholder('请输入用户昵称').fill(`${tmpNickName}-改`);
-      await page.getByRole('button', { name: '确 定' }).click();
+      await page.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('修改成功')).toBeVisible({ timeout: 10_000 });
       await expect(
         page.getByText(`${tmpNickName}-改`, { exact: true }),
@@ -161,7 +161,7 @@ test.describe
       await expect(
         page.getByText(`请输入"${tmpUserName}"的新密码`),
       ).toBeVisible({ timeout: 10_000 });
-      await page.getByRole('button', { name: '取 消' }).click();
+      await page.getByRole('button', { name: /取\s*消/ }).click();
     });
 
     test('用户管理：删除临时用户（数据清理）', async () => {
@@ -193,7 +193,7 @@ test.describe
       await page.getByRole('button', { name: '新增' }).click();
       await page.getByPlaceholder('请输入角色名称').fill(tmpRoleName);
       await page.getByPlaceholder('请输入权限字符').fill(`e2eRole${stamp}`);
-      await page.getByRole('button', { name: '确 定' }).click();
+      await page.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('新增成功')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole('cell', { name: tmpRoleName })).toBeVisible({
         timeout: 10_000,
@@ -206,7 +206,7 @@ test.describe
       await row.getByText('修改', { exact: true }).click();
       await expect(page.getByText('菜单权限')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByText('父子联动')).toBeVisible();
-      await page.getByRole('button', { name: '取 消' }).click();
+      await page.getByRole('button', { name: /取\s*消/ }).click();
     });
 
     test('角色管理：删除临时角色（数据清理）', async () => {
