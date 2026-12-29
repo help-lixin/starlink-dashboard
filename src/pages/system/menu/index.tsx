@@ -1,14 +1,383 @@
 /**
- * menu 管理页（Phase 3 实现：ProTable 重写，当前为占位骨架）。
+ * 菜单管理（ProTable 树形表格重写）。
+ * 对齐旧版 src/views/system/menu/index.vue：
+ * - 查询：菜单名称 / 状态（POST /system/menu/list 返回平铺列表，前端 handleTree 组树）
+ * - 表格：menuName / perms / component / status / createTime，树形展开
+ * - 新增/修改：上级菜单(TreeSelect)、菜单类型(M目录/C菜单/F按钮)、名称、排序、
+ *   组件路径(仅C)、权限字符(非M)、显示状态(非F)、菜单状态(非F)
+ * - 操作：修改 / 新增子级 / 删除（权限码路径形式）
  */
-import { PageContainer } from '@ant-design/pro-components';
-import { Card } from 'antd';
-import React from 'react';
+import { PlusOutlined } from '@ant-design/icons';
+import {
+  type ActionType,
+  PageContainer,
+  type ProColumns,
+  ProTable,
+} from '@ant-design/pro-components';
+import { Access, useAccess } from '@umijs/max';
+import {
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  message,
+  Popconfirm,
+  Radio,
+  Select,
+  TreeSelect,
+} from 'antd';
+import React, { useCallback, useRef, useState } from 'react';
 
-const Page: React.FC = () => (
-  <PageContainer>
-    <Card>menu 管理页建设中（Phase 3）</Card>
-  </PageContainer>
-);
+import {
+  MENU_TYPE_DICTS,
+  PERMS,
+  STATUS_DICTS,
+  VISIBLE_DICTS,
+} from '@/constants/dicts';
+import {
+  addMenu,
+  delMenu,
+  getMenu,
+  queryMenuList,
+  updateMenu,
+} from '@/services/system/menu';
+import type { MenuRequest, SysMenuItem } from '@/services/typings';
+import { handleTree, type TreeSelectNode, toTree } from '@/utils/tree';
 
-export default Page;
+const initialForm: MenuRequest = {
+  parentId: 0,
+  menuName: '',
+  menuType: 'M',
+  orderNum: 0,
+  isFrame: '1',
+  isCache: '0',
+  visible: '0',
+  status: '0',
+};
+
+export default function MenuPage() {
+  const access = useAccess();
+  const actionRef = useRef<ActionType>(null);
+  const [form] = Form.useForm<MenuRequest>();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState('添加菜单');
+  const [saving, setSaving] = useState(false);
+  const [parentOptions, setParentOptions] = useState<TreeSelectNode[]>([]);
+  const [expandAll, setExpandAll] = useState(false);
+
+  /** 上级菜单下拉树（旧版 getTreeselect：全量菜单 + 虚拟根「主类目」） */
+  const loadParentOptions = useCallback(async () => {
+    const list = await queryMenuList({});
+    const flat = (list ?? []) as unknown as {
+      menuId: number;
+      parentId: number;
+      menuName: string;
+    }[];
+    setParentOptions([
+      { value: 0, label: '主类目', children: toTree(flat, 0) },
+    ]);
+  }, []);
+
+  const handleAdd = useCallback(
+    async (row?: SysMenuItem) => {
+      await loadParentOptions();
+      form.resetFields();
+      form.setFieldsValue({ ...initialForm, parentId: row?.menuId ?? 0 });
+      setTitle('添加菜单');
+      setOpen(true);
+    },
+    [form, loadParentOptions],
+  );
+
+  const handleUpdate = useCallback(
+    async (row: SysMenuItem) => {
+      const [detail] = await Promise.all([
+        getMenu(row.menuId),
+        loadParentOptions(),
+      ]);
+      form.resetFields();
+      form.setFieldsValue({ ...initialForm, ...detail });
+      setTitle('修改菜单');
+      setOpen(true);
+    },
+    [form, loadParentOptions],
+  );
+
+  const handleSubmit = useCallback(async () => {
+    const values = await form.validateFields();
+    setSaving(true);
+    try {
+      if (values.menuId !== undefined) {
+        await updateMenu(values);
+        message.success('修改菜单成功');
+      } else {
+        await addMenu(values);
+        message.success('添加菜单成功');
+      }
+      setOpen(false);
+      actionRef.current?.reload();
+    } catch {
+      // 业务错误已提示
+    } finally {
+      setSaving(false);
+    }
+  }, [form]);
+
+  const handleDelete = useCallback(async (row: SysMenuItem) => {
+    await delMenu(row.menuId);
+    message.success('删除成功');
+    actionRef.current?.reload();
+  }, []);
+
+  const columns: ProColumns<SysMenuItem>[] = [
+    { title: '菜单名称', dataIndex: 'menuName', width: 200, ellipsis: true },
+    {
+      title: '权限标识',
+      dataIndex: 'perms',
+      width: 180,
+      ellipsis: true,
+      search: false,
+    },
+    {
+      title: '组件路径',
+      dataIndex: 'component',
+      width: 180,
+      ellipsis: true,
+      search: false,
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      width: 90,
+      valueType: 'select',
+      valueEnum: Object.fromEntries(
+        STATUS_DICTS.map((d) => [d.value, { text: d.label }]),
+      ),
+      render: (_, row) => (
+        <span style={{ color: row.status === '0' ? undefined : '#999' }}>
+          {row.status === '0' ? '正常' : '停用'}
+        </span>
+      ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      valueType: 'dateTime',
+      width: 170,
+      search: false,
+    },
+    {
+      title: '操作',
+      key: 'option',
+      width: 210,
+      search: false,
+      render: (_, row) => [
+        <a key="edit" onClick={() => handleUpdate(row)}>
+          修改
+        </a>,
+        <Access key="add" accessible={access.hasPerm(PERMS.menu.add)}>
+          <a onClick={() => handleAdd(row)}>新增</a>
+        </Access>,
+        <Access key="del" accessible={access.hasPerm(PERMS.menu.del)}>
+          <Popconfirm
+            title={`是否确认删除名称为"${row.menuName}"的数据项？`}
+            okText="确定"
+            cancelText="取消"
+            onConfirm={() => handleDelete(row)}
+          >
+            <a style={{ color: '#ff4d4f' }}>删除</a>
+          </Popconfirm>
+        </Access>,
+      ],
+    },
+  ];
+
+  return (
+    <PageContainer>
+      <ProTable<SysMenuItem, { menuName?: string; status?: string }>
+        actionRef={actionRef}
+        rowKey="menuId"
+        columns={columns}
+        // 树形表格：展开/折叠由 expandable 控制
+        expandable={{ defaultExpandAllRows: expandAll }}
+        request={async (params) => {
+          const list = await queryMenuList({
+            menuName: params.menuName || undefined,
+            status: params.status || undefined,
+          });
+          // 平铺列表 → 树（旧版 handleTree；树形表格不需要前端分页）
+          const tree = handleTree(
+            (list ?? []) as unknown as Record<string, unknown>[],
+            'menuId',
+          );
+          return {
+            data: tree as unknown as SysMenuItem[],
+            success: true,
+            total: tree.length,
+          };
+        }}
+        pagination={false}
+        search={{ labelWidth: 'auto' }}
+        toolBarRender={() => [
+          <Access key="add" accessible={access.hasPerm(PERMS.menu.add)}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => handleAdd()}
+            >
+              新增
+            </Button>
+          </Access>,
+          <Access key="expand" accessible={access.hasPerm(PERMS.menu.add)}>
+            <Button key="toggle" onClick={() => setExpandAll((v) => !v)}>
+              展开/折叠
+            </Button>
+          </Access>,
+        ]}
+      />
+
+      <Modal
+        title={title}
+        open={open}
+        width={720}
+        onCancel={() => setOpen(false)}
+        onOk={handleSubmit}
+        confirmLoading={saving}
+        destroyOnHidden
+      >
+        <Form<MenuRequest>
+          form={form}
+          labelCol={{ span: 5 }}
+          initialValues={initialForm}
+        >
+          <Form.Item
+            name="parentId"
+            label="上级菜单"
+            rules={[{ required: true, message: '上级菜单不能为空' }]}
+          >
+            <TreeSelect
+              treeData={parentOptions}
+              fieldNames={{
+                label: 'label',
+                value: 'value',
+                children: 'children',
+              }}
+              treeDefaultExpandAll
+              placeholder="选择上级菜单"
+            />
+          </Form.Item>
+          <Form.Item
+            name="menuType"
+            label="菜单类型"
+            rules={[{ required: true }]}
+          >
+            <Radio.Group
+              options={MENU_TYPE_DICTS.map((d) => ({
+                label: d.label,
+                value: d.value,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="menuName"
+            label="菜单名称"
+            rules={[{ required: true, message: '菜单名称不能为空' }]}
+          >
+            <Input placeholder="请输入菜单名称" />
+          </Form.Item>
+          <Form.Item
+            name="orderNum"
+            label="显示排序"
+            rules={[{ required: true, message: '菜单顺序不能为空' }]}
+          >
+            <InputNumber min={0} />
+          </Form.Item>
+          <Form.Item
+            noStyle
+            shouldUpdate={(prev, cur) => prev.menuType !== cur.menuType}
+          >
+            {({ getFieldValue }) => {
+              const menuType = getFieldValue('menuType');
+              return (
+                <>
+                  {menuType === 'C' && (
+                    <Form.Item
+                      name="component"
+                      label="组件路径"
+                      tooltip="访问的组件路径，如 system/user/index"
+                    >
+                      <Input placeholder="请输入组件路径" />
+                    </Form.Item>
+                  )}
+                  {menuType !== 'M' && (
+                    <Form.Item
+                      name="perms"
+                      label="权限字符"
+                      tooltip="控制器中定义的权限字符，如 /system/user/add"
+                    >
+                      <Input placeholder="请输入权限标识" maxLength={100} />
+                    </Form.Item>
+                  )}
+                  {menuType !== 'F' && (
+                    <Form.Item
+                      name="visible"
+                      label="显示状态"
+                      tooltip="隐藏则不出现在侧边栏，但仍可访问"
+                    >
+                      <Radio.Group
+                        options={VISIBLE_DICTS.map((d) => ({
+                          label: d.label,
+                          value: d.value,
+                        }))}
+                      />
+                    </Form.Item>
+                  )}
+                  {menuType !== 'F' && (
+                    <Form.Item
+                      name="status"
+                      label="菜单状态"
+                      tooltip="停用则不出现在侧边栏，也不能访问"
+                    >
+                      <Radio.Group
+                        options={STATUS_DICTS.map((d) => ({
+                          label: d.label,
+                          value: d.value,
+                        }))}
+                      />
+                    </Form.Item>
+                  )}
+                  {menuType === 'M' && (
+                    <Form.Item name="component" label="路由路径">
+                      <Input placeholder="目录下的路由路径（可选）" />
+                    </Form.Item>
+                  )}
+                </>
+              );
+            }}
+          </Form.Item>
+          <Form.Item name="icon" label="图标">
+            <Select
+              allowClear
+              placeholder="选择图标（可选）"
+              options={[
+                'system',
+                'user',
+                'role',
+                'menu',
+                'plugin',
+                'setting',
+                'monitor',
+                'database',
+                'app',
+                'form',
+                'chart',
+                '#',
+              ].map((v) => ({ label: v, value: v }))}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </PageContainer>
+  );
+}

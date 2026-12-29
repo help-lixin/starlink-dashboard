@@ -3,7 +3,7 @@
  * @contract 旧版 src/api/users.ts 的用户 CRUD 部分（URL/方法/参数逐字节一致）。
  */
 import { request, unwrap, parsePositiveInt, SYSTEM_SERVICE } from '@/utils/request';
-import type { PageResult, RoleOption, SysUser, UserQuery } from '../typings';
+import type { PageResult, RoleOption, SysUser, UserDetail, UserQuery } from '../typings';
 
 /** 查询用户列表（POST json body） */
 export function listUser(query: UserQuery): Promise<PageResult<SysUser>> {
@@ -12,9 +12,11 @@ export function listUser(query: UserQuery): Promise<PageResult<SysUser>> {
   );
 }
 
-/** 查询用户详细 */
-export function getUser(userId: number): Promise<SysUser> {
-  return unwrap<SysUser>(request.get(`${SYSTEM_SERVICE}/system/user/info/${parsePositiveInt(userId)}`));
+/** 查询用户详细（信封 data：{user, roles, roleIds}） */
+export function getUser(userId: number): Promise<UserDetail> {
+  return unwrap<UserDetail>(
+    request.get(`${SYSTEM_SERVICE}/system/user/info/${parsePositiveInt(userId)}`),
+  );
 }
 
 /** 新增用户 */

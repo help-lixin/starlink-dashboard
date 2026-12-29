@@ -7,8 +7,6 @@ export default {
   'menu.user': '用户管理',
   'menu.role': '角色管理',
   'menu.menu': '菜单管理',
-  'menu.plugin-definition': '插件定义',
-  'menu.plugin-instance': '插件实例',
   'menu.welcome': '欢迎',
   'menu.exception': '异常页',
   'menu.exception.404': '页面不存在',

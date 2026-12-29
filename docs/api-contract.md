@@ -59,38 +59,19 @@
 | 1   | `getPerms()`   | GET `/system/menu/perms`（withCredentials，单飞） | `getPerms()`                                   | ✓    |
 | 2   | `getRouters()` | GET `/getRouters`（单飞）                         | `getRouters()`（render 期单飞由 umi 首屏保证） | ✓    |
 
-## 插件定义（src/services/plugin.ts）
-
-| #   | 旧 API                       | 请求                                                       | 状态                      |
-| --- | ---------------------------- | ---------------------------------------------------------- | ------------------------- |
-| 1   | `list(queryParams)`          | GET `/system/plugin/definition/list`（query params）       | ✓                         |
-| 2   | `get(envId)`                 | GET `/system/plugin/definition/info/{id}`                  | ✓                         |
-| 3   | `changeStatus(id,status)`    | PUT `/system/plugin/definition/changeStatus/{id}/{status}` | ✓                         |
-| 4   | `update(params)`             | PUT `/system/plugin/definition/edit`                       | ✓                         |
-| 5   | `add(data)`                  | POST `/system/plugin/definition/add`                       | ✓                         |
-| 6   | `getPluginMeta(pluginCode)`  | GET `/system/plugin/definition/meta/{pluginCode}`          | ✓                         |
-| 7   | `removePluginDefinition(id)` | DELETE `/system/plugin/definition/del/{id}`                | ✓ `delPluginDefinition()` |
-| 8   | `pluginOptionSelect()`       | GET `/system/plugin/definition/optionSelects`              | ✓                         |
-
-## 插件实例（src/services/plugin.ts）
-
-| #   | 旧 API                                                 | 请求                                                                         | 状态   |
-| --- | ------------------------------------------------------ | ---------------------------------------------------------------------------- | ------ |
-| 1   | `list(queryParams)`                                    | GET `/system/plugin/instance/list`（query params）                           | ✓      |
-| 2   | `get(envId)`                                           | GET `/system/plugin/instance/info/{id}`                                      | ✓      |
-| 3   | `changeStatus(id,status)`                              | PUT `/system/plugin/instance/changeStatus/{id}/{status}`                     | ✓      |
-| 4   | `update(params)`                                       | PUT `/system/plugin/instance/edit`                                           | ✓      |
-| 5   | `add(data)`                                            | POST `/system/plugin/instance/add`                                           | ✓      |
-| 6   | `checkPluginCode` / `pluginInstanceOptionSelect`       | GET `/system/plugin/instance/optionSelects/{pluginCode}`（两处同 URL，合并） | ✓      |
-| 7   | `pluginInstanceOptionSelect(pluginCode)`（common-api） | 同上                                                                         | ✓ 合并 |
-
 ## 按决策不迁移
 
-| 旧 API                                                         | 原因                             |
-| -------------------------------------------------------------- | -------------------------------- |
-| `src/api/envs.ts` 全部                                         | 决策 #3：无页面不迁移            |
-| `src/api/groups.ts` 全部                                       | 决策 #3：无页面不迁移            |
-| `src/api/common-api.ts` 中 envOptionSelect / groupOptionSelect | 已被旧版注释掉，且属 envs/groups |
+| 旧 API                                                                     | 原因                             |
+| -------------------------------------------------------------------------- | -------------------------------- |
+| `src/api/envs.ts` 全部                                                     | 决策 #3：无页面不迁移            |
+| `src/api/groups.ts` 全部                                                   | 决策 #3：无页面不迁移            |
+| `src/api/common-api.ts` 中 envOptionSelect / groupOptionSelect             | 已被旧版注释掉，且属 envs/groups |
+| `src/api/pluginDefinition.ts` 全部（8 个）                                 | 决策：插件定义页不做             |
+| `src/api/pluginInstance.ts` 全部（6 个）                                   | 决策：插件实例页不做             |
+| `src/api/common-api.ts` 中 pluginOptionSelect / pluginInstanceOptionSelect | 仅插件页面使用，随插件页不做     |
+
+> ⚠️ 运营注意：后端 `/system/menu/menuTree` 与 `/getRouters` 若仍返回插件相关菜单项，
+> 侧边栏会显示但点击无对应路由（404）。需在「菜单管理」中删除或隐藏这些菜单项。
 
 ## 鉴权协议（双轨，保持不变）
 

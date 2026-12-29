@@ -12,8 +12,6 @@ const staticRoutes = [
   { path: '/system/user/index', name: 'user' },
   { path: '/system/role/index', name: 'role' },
   { path: '/system/menu/index', name: 'menu' },
-  { path: '/system/plugin/definition/index', name: 'plugin-definition' },
-  { path: '/system/plugin/instance/index', name: 'plugin-instance' },
   { path: '/*', component: './exception/404' },
 ];
 
@@ -41,13 +39,9 @@ describe('buildAuthorizedPaths', () => {
 describe('pruneRoutes', () => {
   it('全量授权：system 路由全部保留', () => {
     const authorized = buildAuthorizedPaths(
-      [
-        'system/user/index',
-        'system/role/index',
-        'system/menu/index',
-        'system/plugin/definition/index',
-        'system/plugin/instance/index',
-      ].map((component) => ({ component })),
+      ['system/user/index', 'system/role/index', 'system/menu/index'].map(
+        (component) => ({ component }),
+      ),
     );
     const pruned = pruneRoutes(staticRoutes, authorized);
     expect(pruned).toHaveLength(staticRoutes.length);
@@ -62,8 +56,6 @@ describe('pruneRoutes', () => {
     expect(paths).toContain('/system/user/index');
     expect(paths).not.toContain('/system/role/index');
     expect(paths).not.toContain('/system/menu/index');
-    expect(paths).not.toContain('/system/plugin/definition/index');
-    expect(paths).not.toContain('/system/plugin/instance/index');
     // 非 system 路由保留
     expect(paths).toContain('/login');
     expect(paths).toContain('/');

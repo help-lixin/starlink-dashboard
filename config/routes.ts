@@ -12,9 +12,9 @@
  *
  * ---------------------------------------------------------------------------
  * 路由路径与旧版(Vue)逐字一致（见 tag legacy-vue-final:src/router/index.ts）：
- *   /login  /  /about  /system/{user,role,menu}/index  /system/plugin/{definition,instance}/index  404
+ *   /login  /  /about  /system/{user,role,menu}/index  404
  *
- * 动态裁剪说明：/system/** 五条路由在此静态声明（保证 component 映射存在），
+ * 动态裁剪说明：/system/** 三条路由在此静态声明（保证 component 映射存在），
  * 实际是否可达由后端 /getRouters 返回结果在 src/app.tsx 的 patchClientRoutes 中
  * 运行时裁剪 —— 与旧版「动态路由 + removeRoute」语义等价。
  * 侧边菜单不使用本文件的 name/icon，而是由 /system/menu/menuTree 数据驱动（见 app.tsx layout）。
@@ -51,16 +51,6 @@ export default [
     path: '/system/menu/index',
     name: 'menu',
     component: './system/menu',
-  },
-  {
-    path: '/system/plugin/definition/index',
-    name: 'plugin-definition',
-    component: './system/plugin/definition',
-  },
-  {
-    path: '/system/plugin/instance/index',
-    name: 'plugin-instance',
-    component: './system/plugin/instance',
   },
   {
     path: '/',

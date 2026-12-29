@@ -41,10 +41,17 @@ export interface UserQuery extends PageQuery {
   status?: string;
 }
 
-/** 用户列表分页结果 */
+/** 用户列表分页结果（信封 data 结构：records + total） */
 export interface PageResult<T> {
+  records: T[];
   total: number;
-  rows: T[];
+}
+
+/** 用户详情（/system/user/info/{id} 信封 data 结构） */
+export interface UserDetail {
+  user: SysUser;
+  roles: RoleOption[];
+  roleIds: number[];
 }
 
 /** 角色实体 */
@@ -139,47 +146,6 @@ export interface Profile {
   userName: string;
   roleGroup: string;
   avatar: string;
-}
-
-/** 插件定义实体 */
-export interface PluginDefinition {
-  id: number;
-  pluginCode: string;
-  pluginName: string;
-  /** 插件元数据(JSON schema 字符串)，驱动动态表单 */
-  pluginMeta?: string;
-  /** 0=正常 1=停用 */
-  status: string;
-  remark?: string;
-  createTime?: string;
-}
-
-/** 插件定义查询 */
-export interface PluginDefinitionQuery extends PageQuery {
-  pluginName?: string;
-  pluginCode?: string;
-  status?: string;
-}
-
-/** 插件实例实体 */
-export interface PluginInstance {
-  id: number;
-  pluginCode: string;
-  instanceName?: string;
-  instanceCode?: string;
-  /** 实例配置(JSON)，结构由插件定义的 meta schema 约定 */
-  config?: string;
-  /** 0=正常 1=停用 */
-  status: string;
-  remark?: string;
-  createTime?: string;
-}
-
-/** 插件实例查询 */
-export interface PluginInstanceQuery extends PageQuery {
-  pluginCode?: string;
-  instanceName?: string;
-  status?: string;
 }
 
 /** 下拉选项（optionSelects 系列接口） */
