@@ -108,7 +108,7 @@ test.describe
         page.getByText('用户名称', { exact: true }).first(),
       ).toBeVisible({ timeout: 20_000 });
       await expect(
-        page.getByRole('cell', { name: 'admin', exact: true }),
+        page.getByRole('cell', { name: 'admin', exact: true }).first(),
       ).toBeVisible({ timeout: 15_000 });
     });
 
@@ -231,7 +231,7 @@ test.describe
         timeout: 20_000,
       });
       await expect(
-        page.getByRole('cell', { name: '系统管理', exact: true }),
+        page.getByRole('cell', { name: '系统管理', exact: true }).first(),
       ).toBeVisible({ timeout: 15_000 });
       await expect(
         page.getByRole('cell', { name: '用户管理', exact: true }).first(),
