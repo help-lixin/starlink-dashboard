@@ -8,18 +8,18 @@ import { defineConfig, devices } from '@playwright/test';
  *    - baseURL = http://localhost:8000（需先 `npm run dev`，proxy 直连真实后端）
  *    - 浏览器 = 本机 Chrome（mac12 无法安装新版 chromium，用 channel: chrome）
  *
- * 2. 远程/线上（E2E_BASE_URL 已设置，如 http://127.0.0.1:5000）：
- *      E2E_BASE_URL=http://127.0.0.1:5000 E2E_TOKEN=<jwt> npx playwright test
- *    - 服务器上用自带 chromium（npx playwright install chromium）。
+ * 2. 针对线上/远程站点的测试（必须仍在本机执行，服务器上禁止跑 Playwright）：
+ *      E2E_BASE_URL=http://120.53.234.50:5000 E2E_TOKEN=<jwt> npx playwright test
+ *    - 本机 Chrome 直连目标站点，浏览器进程与产物（e2e-out/）都在本机。
  *
  * 3. 本地 mock 冒烟（e2e/login.spec.ts）：不设 E2E_TOKEN，走 webServer + chromium。
  */
 const remoteBaseUrl = process.env.E2E_BASE_URL;
 const hasToken = Boolean(process.env.E2E_TOKEN);
 
-// 本地集成模式（E2E_TOKEN 无 E2E_BASE_URL）：mac12 装不了新版 chromium，用本机 Chrome；
-// 远程模式（E2E_BASE_URL）：服务器用 playwright 自带 chromium（npx playwright install chromium）
-const localIntegration = hasToken && !remoteBaseUrl;
+// 集成测试一律在本机执行（约束：服务器禁止跑 Playwright），
+// mac12 装不了新版 chromium → 统一用本机 Chrome。
+const integrationMode = hasToken;
 
 export default defineConfig({
   testDir: './e2e',
@@ -39,7 +39,7 @@ export default defineConfig({
       name: 'chrome',
       use: {
         ...(devices['Desktop Chrome'] as Record<string, unknown>),
-        ...(localIntegration ? { channel: 'chrome' as const } : {}),
+        ...(integrationMode ? { channel: 'chrome' as const } : {}),
       },
     },
   ],
