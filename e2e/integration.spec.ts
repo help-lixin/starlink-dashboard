@@ -94,8 +94,14 @@ test.describe
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       // 全页刷新后菜单组回到折叠态：先展开再点击
       await page.getByText('系统管理', { exact: true }).click();
-      await page.locator('a[href="/system/role/index"]').click();
-      await expect(page).toHaveURL(/\/system\/role\/index$/);
+      const roleLink = page.locator('a[href="/system/role/index"]');
+      await expect(roleLink).toBeVisible();
+      // 等菜单展开动画结束，避免点击落在重渲染上导致导航丢失
+      await page.waitForTimeout(600);
+      await roleLink.click();
+      await expect(page).toHaveURL(/\/system\/role\/index$/, {
+        timeout: 15_000,
+      });
       await expect(page.getByText('角色编号')).toBeVisible({ timeout: 15_000 });
     });
 
@@ -230,14 +236,17 @@ test.describe
       await expect(page.getByText('菜单名称').first()).toBeVisible({
         timeout: 20_000,
       });
+      // 树形表格行首带「展开行」按钮，可访问名含前缀，用模糊匹配
       await expect(
-        page.getByRole('cell', { name: '系统管理', exact: true }).first(),
+        page.getByRole('cell', { name: /系统管理/ }).first(),
       ).toBeVisible({ timeout: 15_000 });
+      // 默认折叠：点「展开/折叠」展开子行后再断言
+      await page.getByRole('button', { name: '展开/折叠' }).click();
       await expect(
-        page.getByRole('cell', { name: '用户管理', exact: true }).first(),
-      ).toBeVisible();
+        page.getByRole('cell', { name: /用户管理/ }).first(),
+      ).toBeVisible({ timeout: 10_000 });
       await expect(
-        page.getByRole('cell', { name: '角色管理', exact: true }).first(),
+        page.getByRole('cell', { name: /角色管理/ }).first(),
       ).toBeVisible();
     });
 

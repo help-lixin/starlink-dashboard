@@ -149,12 +149,14 @@ instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 instance.interceptors.response.use(undefined, (error: AxiosError) => {
   const { response } = error;
 
-  // 非凭据类错误：网络不可达 / 5xx 统一去重提示后原样抛出
+  // 非凭据类错误：网络不可达 / 4xx / 5xx 统一去重提示后原样抛出。
+  // 4xx 必须提示：曾因静默导致「编辑提交失败弹窗卡死无反馈」的事故。
   if (response?.status !== 401) {
     if (!response) {
       toastOnce('无法连接后端服务，请确认网络或稍后重试');
-    } else if (response.status >= 500) {
-      toastOnce(`请求失败(Response status:${response.status})`);
+    } else if (response.status >= 400) {
+      const msg = (response.data as { msg?: string } | undefined)?.msg;
+      toastOnce(msg || `操作失败(Response status:${response.status})`);
     }
     return Promise.reject(error);
   }

@@ -17,6 +17,7 @@ import {
 import { Access, useAccess } from '@umijs/max';
 import {
   Button,
+  Divider,
   Form,
   Input,
   InputNumber,
@@ -25,6 +26,7 @@ import {
   Popconfirm,
   Radio,
   Select,
+  Space,
   TreeSelect,
 } from 'antd';
 import React, { useCallback, useRef, useState } from 'react';
@@ -63,8 +65,14 @@ export default function MenuPage() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('添加菜单');
   const [saving, setSaving] = useState(false);
+  /** 当前编辑的菜单 ID（undefined = 新增）。menuId 不是表单字段，
+   * validateFields 不会返回它 —— 必须独立跟踪，否则编辑会误走新增分支 */
+  const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [parentOptions, setParentOptions] = useState<TreeSelectNode[]>([]);
-  const [expandAll, setExpandAll] = useState(false);
+  /** 受控展开行（单一数据源；toolbar 切换与手动展开都写这里） */
+  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
+  /** 当前数据的顶级行 key（request 里同步；toolbar 全选展开用） */
+  const [topKeys, setTopKeys] = useState<React.Key[]>([]);
 
   /** 上级菜单下拉树（旧版 getTreeselect：全量菜单 + 虚拟根「主类目」） */
   const loadParentOptions = useCallback(async () => {
@@ -98,6 +106,7 @@ export default function MenuPage() {
       ]);
       form.resetFields();
       form.setFieldsValue({ ...initialForm, ...detail });
+      setEditingId(detail.menuId);
       setTitle('修改菜单');
       setOpen(true);
     },
@@ -108,8 +117,8 @@ export default function MenuPage() {
     const values = await form.validateFields();
     setSaving(true);
     try {
-      if (values.menuId !== undefined) {
-        await updateMenu(values);
+      if (editingId !== undefined) {
+        await updateMenu({ ...values, menuId: editingId });
         message.success('修改菜单成功');
       } else {
         await addMenu(values);
@@ -122,7 +131,7 @@ export default function MenuPage() {
     } finally {
       setSaving(false);
     }
-  }, [form]);
+  }, [editingId, form]);
 
   const handleDelete = useCallback(async (row: SysMenuItem) => {
     await delMenu(row.menuId);
@@ -172,24 +181,24 @@ export default function MenuPage() {
       key: 'option',
       width: 210,
       search: false,
-      render: (_, row) => [
-        <a key="edit" onClick={() => handleUpdate(row)}>
-          修改
-        </a>,
-        <Access key="add" accessible={access.hasPerm(PERMS.menu.add)}>
-          <a onClick={() => handleAdd(row)}>新增</a>
-        </Access>,
-        <Access key="del" accessible={access.hasPerm(PERMS.menu.del)}>
-          <Popconfirm
-            title={`是否确认删除名称为"${row.menuName}"的数据项？`}
-            okText="确定"
-            cancelText="取消"
-            onConfirm={() => handleDelete(row)}
-          >
-            <a style={{ color: '#ff4d4f' }}>删除</a>
-          </Popconfirm>
-        </Access>,
-      ],
+      render: (_, row) => (
+        <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+          <a onClick={() => handleUpdate(row)}>修改</a>
+          <Access accessible={access.hasPerm(PERMS.menu.add)}>
+            <a onClick={() => handleAdd(row)}>新增</a>
+          </Access>
+          <Access accessible={access.hasPerm(PERMS.menu.del)}>
+            <Popconfirm
+              title={`是否确认删除名称为"${row.menuName}"的数据项？`}
+              okText="确定"
+              cancelText="取消"
+              onConfirm={() => handleDelete(row)}
+            >
+              <a style={{ color: '#ff4d4f' }}>删除</a>
+            </Popconfirm>
+          </Access>
+        </Space>
+      ),
     },
   ];
 
@@ -199,8 +208,13 @@ export default function MenuPage() {
         actionRef={actionRef}
         rowKey="menuId"
         columns={columns}
-        // 树形表格：展开/折叠由 expandable 控制
-        expandable={{ defaultExpandAllRows: expandAll }}
+        // 树形表格：展开/折叠受控（按钮切换 / 手动展开都同步）
+        expandable={{
+          expandedRowKeys,
+          onExpandedRowsChange: (keys) => {
+            setExpandedRowKeys([...keys]);
+          },
+        }}
         request={async (params) => {
           const list = await queryMenuList({
             menuName: params.menuName || undefined,
@@ -211,10 +225,13 @@ export default function MenuPage() {
             (list ?? []) as unknown as Record<string, unknown>[],
             'menuId',
           );
+          const treeRows = tree as unknown as SysMenuItem[];
+          // 记录顶级行 key（受控展开用）
+          setTopKeys(treeRows.map((t) => t.menuId));
           return {
-            data: tree as unknown as SysMenuItem[],
+            data: treeRows,
             success: true,
-            total: tree.length,
+            total: treeRows.length,
           };
         }}
         pagination={false}
@@ -230,7 +247,13 @@ export default function MenuPage() {
             </Button>
           </Access>,
           <Access key="expand" accessible={access.hasPerm(PERMS.menu.add)}>
-            <Button key="toggle" onClick={() => setExpandAll((v) => !v)}>
+            <Button
+              key="toggle"
+              onClick={() => {
+                // 已有展开行 → 全部折叠；否则展开所有顶级行
+                setExpandedRowKeys((prev) => (prev.length > 0 ? [] : topKeys));
+              }}
+            >
               展开/折叠
             </Button>
           </Access>,

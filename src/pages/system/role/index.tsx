@@ -18,6 +18,7 @@ import { Access, useAccess } from '@umijs/max';
 import {
   Button,
   Checkbox,
+  Divider,
   Form,
   Input,
   InputNumber,
@@ -59,13 +60,16 @@ export default function RolePage() {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('添加角色');
   const [saving, setSaving] = useState(false);
+  /** 当前编辑的角色 ID（undefined = 新增）。roleId 不是表单字段，
+   * validateFields 不会返回它 —— 必须独立跟踪，否则编辑会误走新增分支 */
+  const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [menuTree, setMenuTree] = useState<MenuTreeSelectNode[]>([]);
   const [checkedKeys, setCheckedKeys] = useState<number[]>([]);
   /** 父子联动（旧版 menuCheckStrictly：默认 true = 联动，即 checkStrictly=false） */
   const [cascade, setCascade] = useState(true);
   const [expandAll, setExpandAll] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
-  const currentRoleIdRef = useRef<number | undefined>(undefined);
+  const _currentRoleIdRef = useRef<number | undefined>(undefined);
 
   /** 新增：拉取完整菜单树，清空勾选 */
   const handleAdd = useCallback(async () => {
@@ -73,7 +77,7 @@ export default function RolePage() {
     setMenuTree(tree);
     setCheckedKeys([]);
     setCascade(true);
-    currentRoleIdRef.current = undefined;
+    setEditingId(undefined);
     form.resetFields();
     form.setFieldsValue({ status: '0', roleSort: 0 });
     setTitle('添加角色');
@@ -90,7 +94,7 @@ export default function RolePage() {
           checkedKeys: [],
         })),
       ]);
-      currentRoleIdRef.current = row.roleId;
+      setEditingId(row.roleId);
       setMenuTree(roleMenu.menus ?? []);
       // 旧版：仅回显叶子级勾选（setChecked(v, true, false)），父级由联动推导
       setCheckedKeys((roleMenu.checkedKeys ?? []).map(Number));
@@ -108,8 +112,12 @@ export default function RolePage() {
     const values = await form.validateFields();
     setSaving(true);
     try {
-      if (values.roleId !== undefined) {
-        await updateRole({ ...values, menuIds: checkedKeys });
+      if (editingId !== undefined) {
+        await updateRole({
+          ...values,
+          roleId: editingId,
+          menuIds: checkedKeys,
+        });
         message.success('修改成功');
       } else {
         await addRole({ ...values, menuIds: checkedKeys });
@@ -122,7 +130,7 @@ export default function RolePage() {
     } finally {
       setSaving(false);
     }
-  }, [checkedKeys, form]);
+  }, [checkedKeys, editingId, form]);
 
   const handleStatusChange = useCallback(
     async (row: SysRole, checked: boolean) => {
@@ -190,23 +198,25 @@ export default function RolePage() {
     {
       title: '操作',
       key: 'option',
-      width: 150,
+      width: 130,
       search: false,
-      render: (_, row) => [
-        <Access key="edit" accessible={access.hasPerm(PERMS.role.edit)}>
-          <a onClick={() => handleUpdate(row)}>修改</a>
-        </Access>,
-        <Access key="del" accessible={access.hasPerm(PERMS.role.del)}>
-          <Popconfirm
-            title={`是否确认删除角色编号为"${row.roleId}"的数据项？`}
-            okText="确认"
-            cancelText="取消"
-            onConfirm={() => handleDelete(row)}
-          >
-            <a style={{ color: '#ff4d4f' }}>删除</a>
-          </Popconfirm>
-        </Access>,
-      ],
+      render: (_, row) => (
+        <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+          <Access accessible={access.hasPerm(PERMS.role.edit)}>
+            <a onClick={() => handleUpdate(row)}>修改</a>
+          </Access>
+          <Access accessible={access.hasPerm(PERMS.role.del)}>
+            <Popconfirm
+              title={`是否确认删除角色编号为"${row.roleId}"的数据项？`}
+              okText="确认"
+              cancelText="取消"
+              onConfirm={() => handleDelete(row)}
+            >
+              <a style={{ color: '#ff4d4f' }}>删除</a>
+            </Popconfirm>
+          </Access>
+        </Space>
+      ),
     },
   ];
 

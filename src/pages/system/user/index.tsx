@@ -16,6 +16,7 @@ import {
 import { Access, useAccess } from '@umijs/max';
 import {
   Button,
+  Divider,
   Form,
   Input,
   Modal,
@@ -23,8 +24,8 @@ import {
   Popconfirm,
   Radio,
   Select,
+  Space,
   Switch,
-  Tag,
 } from 'antd';
 import React, { useCallback, useRef, useState } from 'react';
 
@@ -54,6 +55,9 @@ const UserPage: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('添加用户');
   const [saving, setSaving] = useState(false);
+  /** 当前编辑的用户 ID（undefined = 新增）。userId 不是表单字段，
+   * validateFields 不会返回它 —— 必须独立跟踪，否则编辑会误走新增分支 */
+  const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
 
   /** 打开新增表单（旧版默认密码 123456） */
@@ -62,6 +66,7 @@ const UserPage: React.FC = () => {
     setRoleOptions(roles);
     form.resetFields();
     form.setFieldsValue({ status: '0', password: '123456' });
+    setEditingId(undefined);
     setTitle('添加用户');
     setOpen(true);
   }, [form]);
@@ -73,6 +78,7 @@ const UserPage: React.FC = () => {
       setRoleOptions(detail.roles ?? []);
       form.resetFields();
       form.setFieldsValue({ ...detail.user, roleIds: detail.roleIds ?? [] });
+      setEditingId(detail.user.userId);
       setTitle('修改用户');
       setOpen(true);
     },
@@ -84,9 +90,14 @@ const UserPage: React.FC = () => {
     const values = await form.validateFields();
     setSaving(true);
     try {
-      if (values.userId !== undefined) {
-        const { userName: _u, password: _p, ...rest } = values;
-        await updateUser(rest);
+      if (editingId !== undefined) {
+        // 后端要求 edit 必须携带 userName（实测缺失返回 400）；
+        // userName 仅新增时渲染为 Form.Item，编辑态从表单 store 读取
+        await updateUser({
+          ...values,
+          userId: editingId,
+          userName: form.getFieldValue('userName'),
+        });
         message.success('修改成功');
       } else {
         await addUser(values);
@@ -99,7 +110,7 @@ const UserPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [form]);
+  }, [editingId, form]);
 
   /** 状态切换（确认后提交，取消/失败还原开关） */
   const handleStatusChange = useCallback(
@@ -180,17 +191,6 @@ const UserPage: React.FC = () => {
       ),
     },
     {
-      title: '状态标签',
-      dataIndex: 'statusText',
-      width: 100,
-      search: false,
-      render: (_, row) => (
-        <Tag color={row.status === '0' ? 'success' : 'error'}>
-          {row.status === '0' ? '启用' : '禁用'}
-        </Tag>
-      ),
-    },
-    {
       title: '创建时间',
       dataIndex: 'createTime',
       valueType: 'dateTime',
@@ -212,27 +212,28 @@ const UserPage: React.FC = () => {
     {
       title: '操作',
       key: 'option',
-      width: 200,
+      width: 220,
       search: false,
-      render: (_, row) => [
-        <Access key="edit" accessible={access.hasPerm(PERMS.user.edit)}>
-          <a onClick={() => handleUpdate(row)}>修改</a>
-        </Access>,
-        <Access key="resetPwd" accessible={access.hasPerm(PERMS.user.resetPwd)}>
-          <a onClick={() => handleResetPwd(row)}>重置密码</a>
-        </Access>,
-        <Access key="del" accessible={access.hasPerm(PERMS.user.del)}>
-          <Popconfirm
-            key="delConfirm"
-            title={`是否确认删除用户编号为"${row.userId}"的数据项？`}
-            okText="确认"
-            cancelText="取消"
-            onConfirm={() => handleDelete(row)}
-          >
-            <a style={{ color: '#ff4d4f' }}>删除</a>
-          </Popconfirm>
-        </Access>,
-      ],
+      render: (_, row) => (
+        <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+          <Access accessible={access.hasPerm(PERMS.user.edit)}>
+            <a onClick={() => handleUpdate(row)}>修改</a>
+          </Access>
+          <Access accessible={access.hasPerm(PERMS.user.resetPwd)}>
+            <a onClick={() => handleResetPwd(row)}>重置密码</a>
+          </Access>
+          <Access accessible={access.hasPerm(PERMS.user.del)}>
+            <Popconfirm
+              title={`是否确认删除用户编号为"${row.userId}"的数据项？`}
+              okText="确认"
+              cancelText="取消"
+              onConfirm={() => handleDelete(row)}
+            >
+              <a style={{ color: '#ff4d4f' }}>删除</a>
+            </Popconfirm>
+          </Access>
+        </Space>
+      ),
     },
   ];
 
