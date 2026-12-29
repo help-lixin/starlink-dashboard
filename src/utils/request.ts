@@ -4,6 +4,7 @@
  * 与旧版(Vue)行为逐字节兼容，但结构重写：
  * - 请求拦截：自动附加 `Authorization: {tokenType} {accessToken}`；
  * - 响应拦截：401 → 单飞(single-flight)刷新 token → 成功后重放原请求一次；
+ *   登录接口自身的 401 → 凭据错误，只提示真实 msg（验证码刷新由页面负责）；
  *   刷新失败 → 清空凭据并跳转登录页（带 redirect 回跳参数）；
  *   （拦截器逻辑见 src/utils/authInterceptor.ts，单飞见 singleFlight.ts）
  * - `unwrap<T>()`：统一拆 `{code, msg, data}` 信封，code===200 才返回 data。
@@ -171,9 +172,10 @@ instance.interceptors.response.use(undefined, (error: AxiosError) => {
       redirectToLogin();
     },
     onLoginFailure: (msg) => {
+      // 登录失败（凭据/验证码错误）：只提示后端真实原因；
+      // 验证码重置由登录页处理（刷新图片 + 清空输入），不再整页刷新 ——
+      // reload 会杀死 toast（曾导致「失败无任何提示 + 页面闪一下」的体验 bug）
       toastOnce(msg || '登录失败,用户名或密码错误');
-      // 旧版语义：整页刷新以重置验证码
-      window.location.reload();
     },
   });
   return handle401(error);

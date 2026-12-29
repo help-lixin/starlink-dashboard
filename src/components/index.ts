@@ -4,9 +4,10 @@
  */
 
 import ErrorBoundary from './ErrorBoundary';
-import Footer from './Footer';
 import OfflineBanner from './OfflineBanner';
+import SettingsDrawer from './SettingsDrawer';
 
 export { default as HeaderDropdown } from './HeaderDropdown';
 export { renderIcon } from './MenuIcon';
-export { ErrorBoundary, Footer, OfflineBanner };
+export { openSettingsDrawer } from './SettingsDrawer';
+export { ErrorBoundary, OfflineBanner, SettingsDrawer };

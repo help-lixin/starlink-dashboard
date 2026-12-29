@@ -15,11 +15,9 @@ import { defineConfig, devices } from '@playwright/test';
  * 3. 本地 mock 冒烟（e2e/login.spec.ts）：不设 E2E_TOKEN，走 webServer + chromium。
  */
 const remoteBaseUrl = process.env.E2E_BASE_URL;
-const hasToken = Boolean(process.env.E2E_TOKEN);
-
-// 集成测试一律在本机执行（约束：服务器禁止跑 Playwright），
-// mac12 装不了新版 chromium → 统一用本机 Chrome。
-const integrationMode = hasToken;
+// 约束：所有 Playwright 测试一律在本机执行（服务器禁止）。
+// 本机 mac12 装不了新版 chromium → 全部模式统一用本机 Chrome。
+const integrationMode = true;
 
 export default defineConfig({
   testDir: './e2e',

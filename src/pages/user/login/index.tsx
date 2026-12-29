@@ -13,7 +13,6 @@ import { useIntl, useLocation } from '@umijs/max';
 import { Button, Form, Input, message, Space, Typography } from 'antd';
 import { createStyles } from 'antd-style';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Footer } from '@/components';
 import { captchaUrl, login } from '@/services/auth';
 
 const useStyles = createStyles(({ token }) => ({
@@ -72,7 +71,8 @@ const Login: React.FC = () => {
         window.location.replace(target.startsWith('/') ? target : '/');
         return;
       }
-      message.error(result.msg);
+      // msg 为空 = 拦截器已提示过真实原因（401/网络错误），不重复弹
+      if (result.msg) message.error(result.msg);
       refreshCaptcha();
       form.resetFields(['captcha']);
     } finally {
@@ -149,7 +149,6 @@ const Login: React.FC = () => {
           </Form.Item>
         </Form>
       </div>
-      <Footer />
     </div>
   );
 };

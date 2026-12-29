@@ -12,13 +12,14 @@
  *   此处仅声明空配置（保留 request 插件供未来使用）。
  */
 
-import { LogoutOutlined } from '@ant-design/icons';
+import { LogoutOutlined, SettingOutlined } from '@ant-design/icons';
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
-import { SettingDrawer } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
-import { Avatar, Dropdown } from 'antd';
+import { Avatar, Button, Dropdown } from 'antd';
 import React from 'react';
+import { openSettingsDrawer } from '@/components';
+import SettingsDrawer from '@/components/SettingsDrawer';
 import { getPerms, getProfile, getRouters, logout } from '@/services/auth';
 import { getMenuTree } from '@/services/system/menu';
 import type { MenuNode, Profile, RouteInfo } from '@/services/typings';
@@ -186,12 +187,21 @@ export const layout: RunTimeLayoutConfig = ({
     }
   },
   menuHeaderRender: undefined,
+  // 顶栏「设置」按钮：打开界面设置抽屉（替代 SettingDrawer 悬浮齿轮）
+  actionsRender: () => [
+    <Button
+      key="settings"
+      type="text"
+      aria-label="界面设置"
+      icon={<SettingOutlined />}
+      onClick={openSettingsDrawer}
+    />,
+  ],
+  ...initialState?.settings,
   childrenRender: (children) => (
     <>
       {children}
-      <SettingDrawer
-        disableUrlParams
-        enableDarkTheme
+      <SettingsDrawer
         settings={initialState?.settings}
         onSettingChange={(settings) => {
           setInitialState((prev) => ({
@@ -205,7 +215,6 @@ export const layout: RunTimeLayoutConfig = ({
       />
     </>
   ),
-  ...initialState?.settings,
 });
 
 /**

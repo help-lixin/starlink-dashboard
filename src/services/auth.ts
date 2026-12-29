@@ -36,7 +36,9 @@ export async function login(params: LoginParams): Promise<{ ok: boolean; msg: st
     }
     return fail(data?.msg || '登录失败,用户名或密码错误');
   } catch {
-    return fail('请求失败');
+    // 401（凭据错误）与网络错误均已被 request 层拦截器提示过真实原因，
+    // 这里返回空 msg，页面按「空则不重复提示」处理，避免双重弹窗
+    return fail('');
   }
 }
 

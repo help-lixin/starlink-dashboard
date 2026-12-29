@@ -102,7 +102,9 @@ test.describe
       await expect(page).toHaveURL(/\/system\/role\/index$/, {
         timeout: 15_000,
       });
-      await expect(page.getByText('角色编号')).toBeVisible({ timeout: 15_000 });
+      await expect(
+        page.getByRole('columnheader', { name: '角色编号' }),
+      ).toBeVisible({ timeout: 15_000 });
     });
 
     // ------------------------------------------------------------------
@@ -188,7 +190,9 @@ test.describe
     // ------------------------------------------------------------------
     test('角色管理：列表加载', async () => {
       await page.goto('/system/role/index', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('角色编号')).toBeVisible({ timeout: 20_000 });
+      await expect(
+        page.getByRole('columnheader', { name: '角色编号' }),
+      ).toBeVisible({ timeout: 20_000 });
       await expect(
         page.getByRole('cell', { name: 'admin', exact: true }).first(),
       ).toBeVisible();
@@ -233,7 +237,9 @@ test.describe
     // ------------------------------------------------------------------
     test('菜单管理：树形表格加载（系统管理/用户管理等节点）', async () => {
       await page.goto('/system/menu/index', { waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('菜单名称').first()).toBeVisible({
+      await expect(
+        page.getByRole('columnheader', { name: '菜单名称' }).first(),
+      ).toBeVisible({
         timeout: 20_000,
       });
       // 树形表格行首带「展开行」按钮，可访问名含前缀，用模糊匹配

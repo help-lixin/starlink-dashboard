@@ -198,6 +198,7 @@ export default function RolePage() {
     {
       title: '操作',
       key: 'option',
+      fixed: 'right',
       width: 130,
       search: false,
       render: (_, row) => (
@@ -226,6 +227,7 @@ export default function RolePage() {
         actionRef={actionRef}
         rowKey="roleId"
         columns={columns}
+        scroll={{ x: 1100 }}
         request={async (params) => {
           const raw = params as Record<string, unknown>;
           const res = await listRole({

@@ -5,7 +5,7 @@
  * - 并发 401 只触发一次刷新（singleFlight）；
  * - 刷新成功 → 用新 token 重放原请求一次；
  * - 刷新失败/无凭据 → 提示 + 跳登录页（带 redirect）；
- * - 登录接口自身的 401 → 凭据错误，提示并整页刷新（重置验证码，旧版语义）。
+ * - 登录接口自身的 401 → 凭据错误，提示后端 msg（验证码重置由页面负责，不再整页刷新）。
  */
 import type { AxiosError } from 'axios';
 
@@ -18,7 +18,7 @@ export interface AuthInterceptorDeps {
   replay: (error: AxiosError) => Promise<unknown>;
   /** 凭据失效兜底（提示 + 跳登录） */
   onAuthFailed: (msg?: string) => void;
-  /** 登录接口 401（凭据错误）处理：提示 + 整页刷新 */
+  /** 登录接口 401（凭据错误）处理：提示后端 msg（页面负责刷新验证码） */
   onLoginFailure: (msg?: string) => void;
 }
 

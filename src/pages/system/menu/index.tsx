@@ -179,6 +179,7 @@ export default function MenuPage() {
     {
       title: '操作',
       key: 'option',
+      fixed: 'right',
       width: 210,
       search: false,
       render: (_, row) => (
@@ -208,6 +209,7 @@ export default function MenuPage() {
         actionRef={actionRef}
         rowKey="menuId"
         columns={columns}
+        scroll={{ x: 1100 }}
         // 树形表格：展开/折叠受控（按钮切换 / 手动展开都同步）
         expandable={{
           expandedRowKeys,

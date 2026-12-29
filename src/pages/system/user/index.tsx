@@ -212,6 +212,7 @@ const UserPage: React.FC = () => {
     {
       title: '操作',
       key: 'option',
+      fixed: 'right',
       width: 220,
       search: false,
       render: (_, row) => (
@@ -243,6 +244,7 @@ const UserPage: React.FC = () => {
         actionRef={actionRef}
         rowKey="userId"
         columns={columns}
+        scroll={{ x: 1200 }}
         request={async (params) => {
           const raw = params as Record<string, unknown>;
           const next: UserQuery = {
