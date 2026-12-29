@@ -19,15 +19,15 @@ npm run start:mock   # 走 Umi mock（离线开发，admin/123456 + 任意验证
 
 ## 常用命令
 
-| 命令 | 说明 |
-|---|---|
-| `npm run dev` | 开发（真实后端，proxy 见 `config/proxy.ts`） |
-| `npm run start:mock` | 开发（mock 数据，无需后端） |
-| `npm run build` | 构建生产产物到 `dist/` |
-| `npm run lint` | biome lint + tsc --noEmit（提交门禁同款） |
-| `npm run test` | Vitest 单测（L1） |
-| `npm run e2e` | Playwright E2E（需 chromium，mac12 不支持，远程/CI 执行） |
-| `npm run preview` | 预览构建产物 |
+| 命令                 | 说明                                                      |
+| -------------------- | --------------------------------------------------------- |
+| `npm run dev`        | 开发（真实后端，proxy 见 `config/proxy.ts`）              |
+| `npm run start:mock` | 开发（mock 数据，无需后端）                               |
+| `npm run build`      | 构建生产产物到 `dist/`                                    |
+| `npm run lint`       | biome lint + tsc --noEmit（提交门禁同款）                 |
+| `npm run test`       | Vitest 单测（L1）                                         |
+| `npm run e2e`        | Playwright E2E（需 chromium，mac12 不支持，远程/CI 执行） |
+| `npm run preview`    | 预览构建产物                                              |
 
 ## 目录结构
 
@@ -69,20 +69,20 @@ deploy.sh          # 部署脚本（备份 + 覆盖 nginx 目录）
 
 ## 范围说明（相对旧版）
 
-| 已迁移 | 说明 |
-|---|---|
-| 用户管理 | 完整（查询/CRUD/启停/重置密码） |
-| 角色管理 | 完整（含菜单权限树、父子联动） |
+| 已迁移   | 说明                             |
+| -------- | -------------------------------- |
+| 用户管理 | 完整（查询/CRUD/启停/重置密码）  |
+| 角色管理 | 完整（含菜单权限树、父子联动）   |
 | 菜单管理 | 完整（树形表格、M/C/F 类型联动） |
 
-| 未迁移 | 原因 |
-|---|---|
-| 消息中心 SystemMsg | 决策：旧版为写死 mock，不需要 |
-| envs / groups（环境、环境组） | 决策：旧版只有 API 无页面 |
-| 插件定义 / 插件实例 | 决策：不做 |
-| 首页图表（bar/line/pie） | 旧版首页图表代码已全部注释、组件已删除，实际为空白页 |
-| i18n 多语言 | 决策：仅 zh-CN |
-| 旧版 `/system/env|group` 菜单项 | 需在菜单管理中清理（后端若仍返回会导致侧边栏空链接） |
+| 未迁移                        | 原因                                                 |
+| ----------------------------- | ---------------------------------------------------- |
+| 消息中心 SystemMsg            | 决策：旧版为写死 mock，不需要                        |
+| envs / groups（环境、环境组） | 决策：旧版只有 API 无页面                            |
+| 插件定义 / 插件实例           | 决策：不做                                           |
+| 首页图表（bar/line/pie）      | 旧版首页图表代码已全部注释、组件已删除，实际为空白页 |
+| i18n 多语言                   | 决策：仅 zh-CN                                       |
+| 旧版 `/system/env             | group` 菜单项                                        | 需在菜单管理中清理（后端若仍返回会导致侧边栏空链接） |
 
 ## 部署
 
@@ -97,8 +97,8 @@ sudo bash deploy.sh    # 自动备份旧产物 → 覆盖 /usr/share/nginx/html
 
 ## 仓库分支
 
-| 分支 | 说明 |
-|---|---|
-| `astro` | 旧 Vue 3 版本 = 线上版本（回滚基线） |
-| tag `legacy-vue-final` | 旧版最后一个提交 |
-| `rebuild/webui-arch` | 本次重构分支 |
+| 分支                   | 说明                                 |
+| ---------------------- | ------------------------------------ |
+| `astro`                | 旧 Vue 3 版本 = 线上版本（回滚基线） |
+| tag `legacy-vue-final` | 旧版最后一个提交                     |
+| `rebuild/webui-arch`   | 本次重构分支                         |

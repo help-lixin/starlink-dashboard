@@ -140,12 +140,13 @@ export interface RouteInfo {
   path: string;
 }
 
-/** 当前登录用户个人信息（/system/user/getProfile） */
+/** 当前登录用户个人信息（/system/user/getProfile）
+ * 实测仅返回 {userName, avatar}；postGroup/roleGroup 保留为可选（后端可能扩展） */
 export interface Profile {
-  postGroup: string;
   userName: string;
-  roleGroup: string;
-  avatar: string;
+  avatar?: string;
+  postGroup?: string;
+  roleGroup?: string;
 }
 
 /** 下拉选项（optionSelects 系列接口） */

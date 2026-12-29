@@ -28,6 +28,7 @@ import {
   type AppRoute,
   buildAuthorizedPaths,
   pruneRoutes,
+  toAuthorizedPath,
 } from '@/utils/pruneRoutes';
 import { getToken } from '@/utils/request';
 import defaultSettings from '../config/defaultSettings';
@@ -38,14 +39,20 @@ const LOGIN_PATH = '/login';
 // 动态路由裁剪
 // ---------------------------------------------------------------------------
 
-/** 当前登录人可访问的路由路径集合（getRouters.component 规范化为 /开头） */
-let authorizedPaths = new Set<string>();
+/**
+ * 当前登录人可访问的路由路径集合。
+ * null = 不裁剪（getRouters 失败/返回空 —— 对齐旧版「routesData.length==0 不裁剪」的降级语义）。
+ */
+let authorizedPaths: Set<string> | null = null;
 
 /**
  * @see https://umijs.org/docs/api/runtime-config#patchclientroutes
  * 裁剪逻辑在 src/utils/pruneRoutes.ts（纯函数，单测覆盖）。
  */
 export function patchClientRoutes(routes: AppRoute[]): void {
+  if (authorizedPaths === null) {
+    return; // 降级：保留全部路由
+  }
   const pruned = pruneRoutes(routes, authorizedPaths);
   routes.length = 0;
   routes.push(...pruned);
@@ -63,11 +70,14 @@ export function render(oldRender: () => void): void {
   }
   getRouters()
     .then((routeInfos: RouteInfo[]) => {
-      authorizedPaths = buildAuthorizedPaths(routeInfos);
+      // 空列表也降级为不裁剪（对齐旧版 routesData.length==0 语义）
+      authorizedPaths =
+        routeInfos.length > 0 ? buildAuthorizedPaths(routeInfos) : null;
     })
     .catch(() => {
-      // getRouters 失败不阻塞渲染（401 由 request 层处理；无权页面按未授权裁剪）
-      authorizedPaths = new Set();
+      // getRouters 失败不阻塞渲染，且不裁剪（401 由 request 层处理；
+      // 降级保留全部路由 —— 对齐旧版行为，避免整系统 404）
+      authorizedPaths = null;
     })
     .finally(oldRender);
 }
@@ -136,15 +146,23 @@ export async function getInitialState(): Promise<InitialState> {
  * menuTree(后端) → ProLayout 菜单数据。
  * 旧版语义：顶层为目录（el-sub-menu），children 为可点击菜单项，
  * 跳转路径 = 节点.component 字段。
+ *
+ * 真实后端 component 形如 'system/user/index'（无前导斜杠）或 null（目录节点）。
+ * 必须补前导斜杠：否则子级会被 React Router 当作相对路径，
+ * 拼在父级兜底路径下（如 /_1/system/role/index）→ 404。
  */
-function toProLayoutMenus(menus: MenuNode[]): MenuDataItem[] {
+export function toProLayoutMenus(menus: MenuNode[]): MenuDataItem[] {
   return menus.map((node) => ({
-    path: node.component || `/_${node.menuId}`,
+    path: node.component
+      ? toAuthorizedPath(node.component)
+      : `/_${node.menuId}`,
     name: node.menuName,
     icon: renderIcon(node.icon),
     children: node.children?.map(
       (child): MenuDataItem => ({
-        path: child.component || `/_${child.menuId}`,
+        path: child.component
+          ? toAuthorizedPath(child.component)
+          : `/_${child.menuId}`,
         name: child.menuName,
         icon: renderIcon(child.icon),
       }),

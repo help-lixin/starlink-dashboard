@@ -91,16 +91,30 @@ export default {
       msg: 'ok',
       data: [
         {
-          menuId: '1',
-          parentId: '0',
+          // 复刻真实后端形态：父级目录 component=null、icon 为 element-plus 名、
+          // 子级 component 无前导斜杠（曾在本地被带斜杠 mock 掩盖导致线上 404）
+          menuId: 1,
+          parentId: 0,
           menuName: '系统管理',
-          component: '',
+          component: null,
           orderNum: 1,
-          icon: 'system',
+          icon: 'House',
           children: [
-            { menuId: '11', parentId: '1', menuName: '用户管理', component: '/system/user/index', orderNum: 1, icon: 'user' },
-            { menuId: '12', parentId: '1', menuName: '角色管理', component: '/system/role/index', orderNum: 2, icon: 'role' },
-            { menuId: '13', parentId: '1', menuName: '菜单管理', component: '/system/menu/index', orderNum: 3, icon: 'menu' },
+            { menuId: 2, parentId: 1, menuName: '用户管理', component: 'system/user/index', orderNum: 1, icon: 'user' },
+            { menuId: 12, parentId: 1, menuName: '角色管理', component: 'system/role/index', orderNum: 2, icon: 'peoples' },
+            { menuId: 13, parentId: 1, menuName: '菜单管理', component: 'system/menu/index', orderNum: 3, icon: 'tree-table' },
+          ],
+        },
+        {
+          menuId: 2,
+          parentId: 0,
+          menuName: '星盘管理',
+          component: null,
+          orderNum: 2,
+          icon: 'House',
+          children: [
+            { menuId: 20, parentId: 2, menuName: '排盘管理', component: 'astro/calculate/index', orderNum: 1, icon: 'user' },
+            { menuId: 21, parentId: 2, menuName: '档案管理', component: 'astro/profile/index', orderNum: 2, icon: 'user' },
           ],
         },
       ],

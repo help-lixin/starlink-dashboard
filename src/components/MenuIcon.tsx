@@ -4,6 +4,7 @@
  */
 
 import {
+  ApartmentOutlined,
   ApiOutlined,
   AppstoreOutlined,
   BarChartOutlined,
@@ -30,12 +31,15 @@ import {
 import type { ReactNode } from 'react';
 
 const ICONS: Record<string, ReactNode> = {
-  home: <HomeOutlined />,
+  home: <HomeOutlined />, // element-plus 名：Home
+  house: <HomeOutlined />, // element-plus 名：House（后端 menuTree 实际使用）
   user: <UserOutlined />,
   users: <TeamOutlined />,
   team: <TeamOutlined />,
+  peoples: <TeamOutlined />, // element-plus 名：Peoples（后端角色管理实际使用）
   menu: <MenuOutlined />,
   menus: <MenuOutlined />,
+  'tree-table': <ApartmentOutlined />, // element-plus 名：TreeTable（后端菜单管理实际使用）
   setting: <SettingOutlined />,
   settings: <SettingOutlined />,
   system: <ControlOutlined />,
