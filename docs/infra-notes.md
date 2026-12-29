@@ -65,3 +65,22 @@
 - 服务器本机验证：4 路由 200、/api 401 透传、/passport/captcha 出图；
 - **8081 未对公网开放**（安全组），外部浏览器无法访问预发——如需人工验证可临时加安全组规则或 SSH 隧道 `ssh -L 18081:127.0.0.1:8081 ubuntu@120.53.234.50`；
 - 上线切换时 nginx 需补 `location = /index.html { add_header Cache-Control "no-cache"; }`（astro.hk.cn.conf 的 443/5000 server block 内）。
+
+## 8. 上线记录（2026-12-29 14:50）
+
+- 提交 `246fcc0` 构建，`sudo bash deploy.sh` 切换成功；
+- **备份：/usr/share/nginx/html-backup-20261229-145041**（旧 Vue 版，assets/ 结构，已校验）；
+- 回滚命令见 deploy.sh 输出（恢复备份目录即可）；
+- nginx `astro.hk.cn.conf` 已增补 `location = /index.html { add_header Cache-Control "no-cache"; }`（443/5000 同 block 均生效，实测含 Host 与否皆命中）；
+- ⚠️ 该 conf 由 acme.sh 续签时会覆盖，**续签后需重新追加 no-cache 块**；
+- 预发 nginx conf（8081）已删除，/opt/starlink-dashboard/preview 目录保留为备用副本；
+- 公网冒烟：/ 200（新 hash umi.c9d80202.js）、/login 200、/system/user/index 200（history 兜底）、/api 401、captcha 出图；
+- 443 本机验证 200（本地→443 的 SNI 干扰为既有网络问题，与本部署无关）。
+
+## 9. 上线后人工验收清单（用户侧）
+
+1. 浏览器打开站点 → 登录页出现「Starlink Dashboard」标题 + 验证码图（新版特征：antd 风格）；
+2. 真实账号登录 → 应进入工作台，侧边菜单来自 menuTree；
+3. 用户/角色/菜单三页逐页 CRUD 冒烟；
+4. 若侧边栏出现「环境管理/环境组管理/插件」等旧菜单项 → 点击 404 属预期（后端菜单未清理），请在菜单管理中删除这些菜单项；
+5. 强刷（Ctrl+Shift+R）不应出现新旧混载。
