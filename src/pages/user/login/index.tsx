@@ -34,10 +34,15 @@ const useStyles = createStyles(({ token }) => ({
     width: 380,
   },
   captchaImg: {
-    height: 32,
+    // 固定尺寸避免被 Space.Compact 挤压到看不见；原图等比完整缩放
+    // 高度与 large 输入框（40px）对齐
+    height: 40,
+    width: 120,
+    objectFit: 'contain',
     cursor: 'pointer',
     display: 'block',
     borderRadius: token.borderRadiusSM,
+    background: token.colorFillQuaternary,
   },
 }));
 
@@ -87,7 +92,7 @@ const Login: React.FC = () => {
           level={3}
           style={{ textAlign: 'center', marginBottom: 28 }}
         >
-          Starlink Dashboard
+          宫神星管理系统
         </Typography.Title>
         <Form<LoginForm>
           form={form}

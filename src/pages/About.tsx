@@ -9,7 +9,7 @@ import React from 'react';
 const About: React.FC = () => (
   <ProCard>
     <Card bordered={false}>
-      <Descriptions title="Starlink Dashboard" column={1}>
+      <Descriptions title="宫神星网" column={1}>
         <Descriptions.Item label="版本">7.0.0</Descriptions.Item>
         <Descriptions.Item label="架构">
           UmiJS Max + Ant Design Pro v6 + React 19

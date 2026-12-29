@@ -12,14 +12,12 @@
  *   此处仅声明空配置（保留 request 插件供未来使用）。
  */
 
-import { LogoutOutlined, SettingOutlined } from '@ant-design/icons';
+import { LogoutOutlined } from '@ant-design/icons';
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
-import { Avatar, Button, Dropdown } from 'antd';
+import { Avatar, Dropdown } from 'antd';
 import React from 'react';
-import { openSettingsDrawer } from '@/components';
-import SettingsDrawer from '@/components/SettingsDrawer';
 import { getPerms, getProfile, getRouters, logout } from '@/services/auth';
 import { getMenuTree } from '@/services/system/menu';
 import type { MenuNode, Profile, RouteInfo } from '@/services/typings';
@@ -148,10 +146,7 @@ export async function getInitialState(): Promise<InitialState> {
 /**
  * @see https://umijs.org/docs/api/runtime-config#layout
  */
-export const layout: RunTimeLayoutConfig = ({
-  initialState,
-  setInitialState,
-}) => ({
+export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
   menuDataRender: () => toProLayoutMenus(initialState?.menus ?? []),
   avatarProps: {
     icon: (
@@ -187,34 +182,7 @@ export const layout: RunTimeLayoutConfig = ({
     }
   },
   menuHeaderRender: undefined,
-  // 顶栏「设置」按钮：打开界面设置抽屉（替代 SettingDrawer 悬浮齿轮）
-  actionsRender: () => [
-    <Button
-      key="settings"
-      type="text"
-      aria-label="界面设置"
-      icon={<SettingOutlined />}
-      onClick={openSettingsDrawer}
-    />,
-  ],
   ...initialState?.settings,
-  childrenRender: (children) => (
-    <>
-      {children}
-      <SettingsDrawer
-        settings={initialState?.settings}
-        onSettingChange={(settings) => {
-          setInitialState((prev) => ({
-            perms: prev?.perms ?? new Set<string>(),
-            menus: prev?.menus ?? [],
-            currentUser: prev?.currentUser,
-            fetchUserProfile: prev?.fetchUserProfile,
-            settings,
-          }));
-        }}
-      />
-    </>
-  ),
 });
 
 /**

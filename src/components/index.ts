@@ -5,9 +5,7 @@
 
 import ErrorBoundary from './ErrorBoundary';
 import OfflineBanner from './OfflineBanner';
-import SettingsDrawer from './SettingsDrawer';
 
 export { default as HeaderDropdown } from './HeaderDropdown';
 export { renderIcon } from './MenuIcon';
-export { openSettingsDrawer } from './SettingsDrawer';
-export { ErrorBoundary, OfflineBanner, SettingsDrawer };
+export { ErrorBoundary, OfflineBanner };

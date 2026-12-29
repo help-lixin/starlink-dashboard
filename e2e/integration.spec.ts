@@ -27,7 +27,7 @@ test.beforeEach(() => {
 });
 
 test.describe
-  .serial('Starlink Dashboard 集成测试（token 注入登录态）', () => {
+  .serial('宫神星网 集成测试（token 注入登录态）', () => {
     let page: Page;
     const stamp = Date.now().toString().slice(-8);
     const tmpUserName = `e2e-u-${stamp}`;
