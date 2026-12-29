@@ -47,10 +47,14 @@ let authorizedPaths: Set<string> | null = null;
  * @see https://umijs.org/docs/api/runtime-config#patchclientroutes
  * 裁剪逻辑在 src/utils/pruneRoutes.ts（纯函数，单测覆盖）。
  */
-export function patchClientRoutes(routes: AppRoute[]): void {
+export function patchClientRoutes(props: { routes: AppRoute[] }): void {
   if (authorizedPaths === null) {
     return; // 降级：保留全部路由
   }
+  // umi event 型插件以 { routes } 对象传参（见 preset-umi defineApp.tpl），
+  // 数组为引用传递，原地修改即可生效
+  const routes = props?.routes;
+  if (!Array.isArray(routes)) return;
   const pruned = pruneRoutes(routes, authorizedPaths);
   routes.length = 0;
   routes.push(...pruned);

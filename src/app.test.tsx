@@ -95,7 +95,7 @@ describe('patchClientRoutes 裁剪降级语义（对齐旧版）', () => {
     mockGetRouters.mockRejectedValue(new Error('network'));
     return new Promise<void>((resolve) => {
       render(() => {
-        patchClientRoutes(staticRoutes as never);
+        patchClientRoutes({ routes: staticRoutes as never });
         expect(staticRoutes).toHaveLength(3); // /system 路由未被裁掉
         resolve();
       });
@@ -107,7 +107,7 @@ describe('patchClientRoutes 裁剪降级语义（对齐旧版）', () => {
     mockGetRouters.mockResolvedValue([]);
     return new Promise<void>((resolve) => {
       render(() => {
-        patchClientRoutes(staticRoutes as never);
+        patchClientRoutes({ routes: staticRoutes as never });
         expect(staticRoutes).toHaveLength(3);
         resolve();
       });
@@ -122,7 +122,7 @@ describe('patchClientRoutes 裁剪降级语义（对齐旧版）', () => {
     return new Promise<void>((resolve) => {
       render(() => {
         const routes = [...staticRoutes] as never[];
-        patchClientRoutes(routes as never);
+        patchClientRoutes({ routes: routes as never });
         const paths = (routes as { path?: string }[]).map((r) => r.path);
         expect(paths).toContain('/system/user/index'); // 已授权，保留
         resolve();
