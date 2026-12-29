@@ -5,12 +5,12 @@
  * - 请求拦截：自动附加 `Authorization: {tokenType} {accessToken}`；
  * - 响应拦截：401 → 单飞(single-flight)刷新 token → 成功后重放原请求一次；
  *   刷新失败 → 清空凭据并跳转登录页（带 redirect 回跳参数）；
+ *   （拦截器逻辑见 src/utils/authInterceptor.ts，单飞见 singleFlight.ts）
  * - `unwrap<T>()`：统一拆 `{code, msg, data}` 信封，code===200 才返回 data。
  *
  * token 持久化沿用旧版 localStorage key `_token`（同结构），
  * 保证旧版用户登录态在切换新版后无缝保留。
  */
-
 import { history } from '@umijs/max';
 import { message } from 'antd';
 import axios, {
@@ -18,6 +18,12 @@ import axios, {
   type AxiosInstance,
   type InternalAxiosRequestConfig,
 } from 'axios';
+
+import {
+  create401ResponseErrorInterceptor,
+  isLoginPath,
+} from './authInterceptor';
+import { singleFlight } from './singleFlight';
 
 export const LOGIN_PATH = '/login';
 export const TOKEN_STORAGE_KEY = '_token';
@@ -81,16 +87,14 @@ export function redirectToLogin(): void {
 }
 
 // ---------------------------------------------------------------------------
-// 401 单飞刷新（single-flight refresh）
+// 401 单飞刷新
 // ---------------------------------------------------------------------------
-
-let refreshInFlight: Promise<boolean> | null = null;
 
 async function doRefresh(): Promise<boolean> {
   const token = getToken();
   if (!token?.refreshToken) return false;
   try {
-    // 注意：刷新接口自身不能走 401 重试逻辑（会递归），直接用裸 axios
+    // 刷新接口直接用裸 axios，避免进入自身 401 拦截逻辑（递归）
     const res = await axios.get<ApiEnvelope<AuthToken>>(
       '/passport/refresh/token',
       {
@@ -108,12 +112,7 @@ async function doRefresh(): Promise<boolean> {
 }
 
 /** 并发 401 只触发一次刷新，其余等待同一结果 */
-function refreshOnce(): Promise<boolean> {
-  refreshInFlight ??= doRefresh().finally(() => {
-    refreshInFlight = null;
-  });
-  return refreshInFlight;
-}
+const refreshOnce = singleFlight(doRefresh);
 
 // ---------------------------------------------------------------------------
 // 同文案去重提示（对齐 webui toastOnce 模式）
@@ -147,48 +146,41 @@ instance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-/** 不参与 401 刷新重放的路径（登录失败要保持原语义：提示 + 留在登录页） */
-function isPassportAuthPath(url = ''): boolean {
-  return url.includes('/passport/login');
-}
+instance.interceptors.response.use(undefined, (error: AxiosError) => {
+  const { response } = error;
 
-instance.interceptors.response.use(
-  (response) => response,
-  async (error: AxiosError) => {
-    const { config, response } = error;
-
-    if (response?.status !== 401) {
-      if (!response) {
-        toastOnce('无法连接后端服务，请确认网络或稍后重试');
-      } else if (response.status >= 500) {
-        toastOnce(`请求失败(Response status:${response.status})`);
-      }
-      return Promise.reject(error);
+  // 非凭据类错误：网络不可达 / 5xx 统一去重提示后原样抛出
+  if (response?.status !== 401) {
+    if (!response) {
+      toastOnce('无法连接后端服务，请确认网络或稍后重试');
+    } else if (response.status >= 500) {
+      toastOnce(`请求失败(Response status:${response.status})`);
     }
-
-    // 登录接口本身的 401：凭据错误，提示后留在登录页（旧版语义：刷新页面重置验证码）
-    if (isPassportAuthPath(config?.url)) {
-      toastOnce(
-        (response.data as { msg?: string })?.msg || '登录失败,用户名或密码错误',
-      );
-      window.location.reload();
-      return Promise.reject(error);
-    }
-
-    const refreshed = await refreshOnce();
-    if (refreshed && config) {
-      return instance.request(config);
-    }
-    toastOnce('登录状态已失效，请重新登录');
-    redirectToLogin();
     return Promise.reject(error);
-  },
-);
+  }
 
-/** 泛型 GET/POST/PUT/DELETE：返回 axios Response（信封由调用方 unwrap） */
+  const handle401 = create401ResponseErrorInterceptor({
+    hasCredential: () => Boolean(getToken()?.refreshToken),
+    refresh: refreshOnce,
+    replay: (err) =>
+      instance.request(err.config as NonNullable<typeof err.config>),
+    onAuthFailed: (msg) => {
+      toastOnce(msg ?? '登录状态已失效，请重新登录');
+      redirectToLogin();
+    },
+    onLoginFailure: (msg) => {
+      toastOnce(msg || '登录失败,用户名或密码错误');
+      // 旧版语义：整页刷新以重置验证码
+      window.location.reload();
+    },
+  });
+  return handle401(error);
+});
+
+/** axios 实例（响应为原始信封，由调用方 unwrap） */
 export const request = instance;
 
-/** 拆 `{code,msg,data}` 信封：code===200 返回 data，否则抛出带 msg 的错误 */
+/** 拆 `{code,msg,data}` 信封：code===200 返回 data，否则 toast msg 并抛错 */
 export async function unwrap<T>(
   promise: Promise<{ data: ApiEnvelope<T> }>,
 ): Promise<T> {
@@ -213,3 +205,5 @@ export function parsePositiveInt(value: number | string): string {
   }
   return String(n);
 }
+
+export { isLoginPath };

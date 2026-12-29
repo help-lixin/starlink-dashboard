@@ -23,17 +23,15 @@ import { renderIcon } from '@/components/MenuIcon';
 import { getPerms, getProfile, getRouters, logout } from '@/services/auth';
 import { getMenuTree } from '@/services/system/menu';
 import type { MenuNode, Profile, RouteInfo } from '@/services/typings';
+import {
+  type AppRoute,
+  buildAuthorizedPaths,
+  pruneRoutes,
+} from '@/utils/pruneRoutes';
 import { getToken } from '@/utils/request';
 import defaultSettings from '../config/defaultSettings';
 
 const LOGIN_PATH = '/login';
-
-/** 应用路由的局部结构类型（umi 未公开导出 clientRoute） */
-interface AppRoute {
-  path?: string;
-  routes?: AppRoute[];
-  [key: string]: unknown;
-}
 
 // ---------------------------------------------------------------------------
 // 动态路由裁剪
@@ -43,33 +41,11 @@ interface AppRoute {
 let authorizedPaths = new Set<string>();
 
 /**
- * 裁剪客户端路由：/system/** 且不在授权集合中的路由在运行时移除。
- * 只处理静态声明的 system 路由（与旧版 dynamicRoutes 候选集一致）。
- */
-function pruneRoutes(routes: AppRoute[]): AppRoute[] {
-  return routes.filter((route) => {
-    const path = route.path ?? '';
-    if (path.startsWith('/system/')) {
-      return authorizedPaths.has(path);
-    }
-    if (route.routes) {
-      route.routes = pruneRoutes(route.routes);
-    }
-    return true;
-  });
-}
-
-/** getRouters.component → 带 / 前缀的路径（对齐旧版 filter() 的规范化逻辑） */
-function toPath(component: string): string {
-  return component.startsWith('/') ? component : `/${component}`;
-}
-
-/**
  * @see https://umijs.org/docs/api/runtime-config#patchclientroutes
+ * 裁剪逻辑在 src/utils/pruneRoutes.ts（纯函数，单测覆盖）。
  */
 export function patchClientRoutes(routes: AppRoute[]): void {
-  const appRoutes = routes as AppRoute[];
-  const pruned = pruneRoutes(appRoutes);
+  const pruned = pruneRoutes(routes, authorizedPaths);
   routes.length = 0;
   routes.push(...pruned);
 }
@@ -86,7 +62,7 @@ export function render(oldRender: () => void): void {
   }
   getRouters()
     .then((routeInfos: RouteInfo[]) => {
-      authorizedPaths = new Set(routeInfos.map((r) => toPath(r.component)));
+      authorizedPaths = buildAuthorizedPaths(routeInfos);
     })
     .catch(() => {
       // getRouters 失败不阻塞渲染（401 由 request 层处理；无权页面按未授权裁剪）
