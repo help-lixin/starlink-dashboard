@@ -52,3 +52,16 @@
 3. 产物先验证（T3 预发）→ 备份 `/usr/share/nginx/html` → `dist-backup-<日期>` → 覆盖。
 4. nginx 仅需追加：`location = /index.html { add_header Cache-Control "no-cache"; }`。
 5. 回滚：恢复备份目录，~1 分钟。
+
+## 6. 构建产物结构差异（Phase 5 实测）
+
+- 新版 dist 为**平铺结构**（hash chunk 直接在 dist/ 根目录 + icons/ + scripts/），旧 Vite 版为 dist/assets/；
+- deploy.sh 已兼容两种结构的备份与清理（3099f85）；
+- dist 体量约 2.9MB（旧 Element Plus 版相近）。
+
+## 7. T3 预发（实测通过）
+
+- 预发配置：/etc/nginx/conf.d/preview-dashboard.conf，监听 8081，root=/opt/starlink-dashboard/preview，反代 /api→gateway、/passport→passport；
+- 服务器本机验证：4 路由 200、/api 401 透传、/passport/captcha 出图；
+- **8081 未对公网开放**（安全组），外部浏览器无法访问预发——如需人工验证可临时加安全组规则或 SSH 隧道 `ssh -L 18081:127.0.0.1:8081 ubuntu@120.53.234.50`；
+- 上线切换时 nginx 需补 `location = /index.html { add_header Cache-Control "no-cache"; }`（astro.hk.cn.conf 的 443/5000 server block 内）。
