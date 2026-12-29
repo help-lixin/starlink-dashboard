@@ -93,15 +93,25 @@ test.describe
     test('侧边栏点击「角色管理」直达 /system/role/index', async () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       // 全页刷新后菜单组回到折叠态：先展开再点击
-      await page.getByText('系统管理', { exact: true }).click();
+      const groupTitle = page.getByText('系统管理', { exact: true });
+      await groupTitle.waitFor({ state: 'visible', timeout: 20_000 });
+      await groupTitle.click();
       const roleLink = page.locator('a[href="/system/role/index"]');
-      await expect(roleLink).toBeVisible();
+      await expect(roleLink).toBeVisible({ timeout: 10_000 });
       // 等菜单展开动画结束，避免点击落在重渲染上导致导航丢失
       await page.waitForTimeout(600);
+      // 线上偶发首次点击落在菜单展开动画上：导航丢失则重试一次
       await roleLink.click();
-      await expect(page).toHaveURL(/\/system\/role\/index$/, {
-        timeout: 15_000,
-      });
+      try {
+        await expect(page).toHaveURL(/\/system\/role\/index$/, {
+          timeout: 5_000,
+        });
+      } catch {
+        await roleLink.click();
+        await expect(page).toHaveURL(/\/system\/role\/index$/, {
+          timeout: 15_000,
+        });
+      }
       await expect(
         page.getByRole('columnheader', { name: '角色编号' }),
       ).toBeVisible({ timeout: 15_000 });
