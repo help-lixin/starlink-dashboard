@@ -17,18 +17,16 @@ import type { Settings as LayoutSettings } from '@ant-design/pro-components';
 import { SettingDrawer } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
-import type { MenuDataItem } from '@umijs/route-utils';
 import { Avatar, Dropdown } from 'antd';
 import React from 'react';
-import { renderIcon } from '@/components/MenuIcon';
 import { getPerms, getProfile, getRouters, logout } from '@/services/auth';
 import { getMenuTree } from '@/services/system/menu';
 import type { MenuNode, Profile, RouteInfo } from '@/services/typings';
+import { toProLayoutMenus } from '@/utils/menuData';
 import {
   type AppRoute,
   buildAuthorizedPaths,
   pruneRoutes,
-  toAuthorizedPath,
 } from '@/utils/pruneRoutes';
 import { getToken } from '@/utils/request';
 import defaultSettings from '../config/defaultSettings';
@@ -141,34 +139,6 @@ export async function getInitialState(): Promise<InitialState> {
 // ---------------------------------------------------------------------------
 // 布局
 // ---------------------------------------------------------------------------
-
-/**
- * menuTree(后端) → ProLayout 菜单数据。
- * 旧版语义：顶层为目录（el-sub-menu），children 为可点击菜单项，
- * 跳转路径 = 节点.component 字段。
- *
- * 真实后端 component 形如 'system/user/index'（无前导斜杠）或 null（目录节点）。
- * 必须补前导斜杠：否则子级会被 React Router 当作相对路径，
- * 拼在父级兜底路径下（如 /_1/system/role/index）→ 404。
- */
-export function toProLayoutMenus(menus: MenuNode[]): MenuDataItem[] {
-  return menus.map((node) => ({
-    path: node.component
-      ? toAuthorizedPath(node.component)
-      : `/_${node.menuId}`,
-    name: node.menuName,
-    icon: renderIcon(node.icon),
-    children: node.children?.map(
-      (child): MenuDataItem => ({
-        path: child.component
-          ? toAuthorizedPath(child.component)
-          : `/_${child.menuId}`,
-        name: child.menuName,
-        icon: renderIcon(child.icon),
-      }),
-    ),
-  }));
-}
 
 /**
  * @see https://umijs.org/docs/api/runtime-config#layout

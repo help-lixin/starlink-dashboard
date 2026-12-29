@@ -23,13 +23,11 @@ vi.mock('@/utils/request', () => ({
 vi.mock('@/services/system/menu', () => ({
   getMenuTree: vi.fn(),
 }));
-vi.mock('@/components/MenuIcon', () => ({
-  renderIcon: vi.fn(),
-}));
 vi.mock('../config/defaultSettings', () => ({ default: {} }));
 
 // 被测模块（顶层导入即可，依赖均已 mock）
-import { patchClientRoutes, render, toProLayoutMenus } from './app';
+import { patchClientRoutes, render } from './app';
+import { toProLayoutMenus } from './utils/menuData';
 
 describe('toProLayoutMenus（真实后端数据形态）', () => {
   it('component 无前导斜杠时补全为绝对路径（线上 404 回归用例）', () => {
