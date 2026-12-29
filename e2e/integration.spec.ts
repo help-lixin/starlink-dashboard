@@ -92,6 +92,8 @@ test.describe
     // ------------------------------------------------------------------
     test('侧边栏点击「角色管理」直达 /system/role/index', async () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      // 全页刷新后菜单组回到折叠态：先展开再点击
+      await page.getByText('系统管理', { exact: true }).click();
       await page.locator('a[href="/system/role/index"]').click();
       await expect(page).toHaveURL(/\/system\/role\/index$/);
       await expect(page.getByText('角色编号')).toBeVisible({ timeout: 15_000 });
