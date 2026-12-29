@@ -14,6 +14,7 @@
 
 import { LogoutOutlined } from '@ant-design/icons';
 import type { Settings as LayoutSettings } from '@ant-design/pro-components';
+import { SettingDrawer } from '@ant-design/pro-components';
 import type { RunTimeLayoutConfig } from '@umijs/max';
 import { history } from '@umijs/max';
 import type { MenuDataItem } from '@umijs/route-utils';
@@ -154,7 +155,10 @@ function toProLayoutMenus(menus: MenuNode[]): MenuDataItem[] {
 /**
  * @see https://umijs.org/docs/api/runtime-config#layout
  */
-export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
+export const layout: RunTimeLayoutConfig = ({
+  initialState,
+  setInitialState,
+}) => ({
   menuDataRender: () => toProLayoutMenus(initialState?.menus ?? []),
   avatarProps: {
     icon: (
@@ -190,6 +194,25 @@ export const layout: RunTimeLayoutConfig = ({ initialState }) => ({
     }
   },
   menuHeaderRender: undefined,
+  childrenRender: (children) => (
+    <>
+      {children}
+      <SettingDrawer
+        disableUrlParams
+        enableDarkTheme
+        settings={initialState?.settings}
+        onSettingChange={(settings) => {
+          setInitialState((prev) => ({
+            perms: prev?.perms ?? new Set<string>(),
+            menus: prev?.menus ?? [],
+            currentUser: prev?.currentUser,
+            fetchUserProfile: prev?.fetchUserProfile,
+            settings,
+          }));
+        }}
+      />
+    </>
+  ),
   ...initialState?.settings,
 });
 
