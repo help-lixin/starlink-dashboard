@@ -131,8 +131,8 @@ test.describe
 
     test('用户管理：搜索临时用户', async () => {
       await page.goto('/system/user/index', { waitUntil: 'domcontentloaded' });
-      await page.getByPlaceholder('用户名称').fill(tmpUserName);
-      await page.getByRole('button', { name: /搜\s*索/ }).click();
+      await page.getByPlaceholder('请输入', { exact: true }).fill(tmpUserName);
+      await page.getByRole('button', { name: /查\s*询/ }).click();
       await expect(page.getByRole('cell', { name: tmpUserName })).toBeVisible({
         timeout: 10_000,
       });
