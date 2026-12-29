@@ -401,7 +401,13 @@ const AstroProfilePage: React.FC = () => {
 
   /** 提交：度/半球/分 → 组装度分标签（分两位补零）原样提交服务端 */
   const handleSubmitDoc = useCallback(async () => {
-    const values = await form.validateFields();
+    let values: ProfileFormValues;
+    try {
+      values = await form.validateFields();
+    } catch {
+      // 校验失败：antd 已在字段旁提示，留在弹窗（吞掉 rejection 防 unhandled）
+      return;
+    }
     const lonLabel = formatCoordinate({
       deg: values.lonDeg ?? 0,
       h: values.lonHemi ?? 'E',

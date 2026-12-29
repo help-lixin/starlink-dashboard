@@ -121,17 +121,21 @@ test.describe
         .first();
       await expect(folderRow).toBeVisible({ timeout: 10_000 });
       await folderRow.getByText('新增资料', { exact: true }).click();
-      await expect(page.getByText('新增资料', { exact: true })).toBeVisible({
-        timeout: 10_000,
-      });
-      await page.getByPlaceholder('请输入资料名称').fill(tmpDocName);
-      // 性别：男
-      await page.getByText('男', { exact: true }).first().click();
+      // 弹窗标题断言限定在 .ant-modal-title（页面上「新增资料」字样元素众多）
+      await expect(
+        page.locator('.ant-modal-title').filter({ hasText: '新增资料' }),
+      ).toBeVisible({ timeout: 10_000 });
+      const modal = page.locator('.ant-modal-container');
+      await modal.getByPlaceholder('请输入资料名称').fill(tmpDocName);
+      // 性别：男（限定弹窗内，避免命中表格性别列）
+      await modal.getByText('男', { exact: true }).first().click();
       // 出生时间：键盘输入 + Enter 提交
-      const birthInput = page.getByPlaceholder('请选择日期');
+      const birthInput = modal.getByPlaceholder('请选择日期');
       await birthInput.click();
       await birthInput.fill('1990-01-01 12:00');
       await page.keyboard.press('Enter');
+      // 地点（必填）
+      await modal.getByPlaceholder('请输入出生地点（城市名）').fill('宜昌市');
       // 经度 112 / E(默认) / 33；纬度 27 / N(默认) / 59
       const lonGroup = page
         .locator('.ant-form-item')
@@ -145,7 +149,7 @@ test.describe
         .first();
       await latGroup.getByPlaceholder('度').fill('27');
       await latGroup.getByPlaceholder('分').fill('59');
-      await page.getByRole('button', { name: /确\s*定/ }).click();
+      await modal.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('新增成功')).toBeVisible({
         timeout: 10_000,
       });
@@ -166,15 +170,15 @@ test.describe
       await gotoProfile();
       const docRow = page.getByRole('row', { name: tmpDocName }).first();
       await expect(docRow).toBeVisible({ timeout: 10_000 });
-      // 叶子：占位符（row-spaced），无 collapsed/expanded 可点图标
+      // 叶子：占位符（expand-icon-spaced），无 collapsed/expanded 可点图标
       const leafIcon = docRow.locator('.ant-table-row-expand-icon');
-      await expect(leafIcon).toHaveClass(/row-spaced/);
+      await expect(leafIcon).toHaveClass(/expand-icon-spaced/);
       // 父行（资料夹）：可点展开图标
       const folderRow = page
         .getByRole('row', { name: new RegExp(tmpFolderName) })
         .first();
       const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
-      await expect(folderIcon).toHaveClass(/row-(collapsed|expanded)/);
+      await expect(folderIcon).toHaveClass(/expand-icon-(collapsed|expanded)/);
     });
 
     // ------------------------------------------------------------------
@@ -213,9 +217,9 @@ test.describe
       const docRow = page.getByRole('row', { name: tmpDocName }).first();
       await expect(docRow).toBeVisible({ timeout: 10_000 });
       await docRow.getByText('修改', { exact: true }).click();
-      await expect(page.getByText('修改资料')).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(
+        page.locator('.ant-modal-title').filter({ hasText: '修改资料' }),
+      ).toBeVisible({ timeout: 10_000 });
       // 编辑回填：三控件已有值（度/半球/分）
       const lonGroup = page
         .locator('.ant-form-item')
@@ -223,13 +227,18 @@ test.describe
         .first();
       await expect(lonGroup.getByPlaceholder('度')).toHaveValue('112');
       await expect(lonGroup.getByPlaceholder('分')).toHaveValue('33');
-      // 地图选点入口（mapKey 已由 /list 下发）
+      // 地图选点入口（mapKey 已由 /list 下发）；弹窗标题与按钮同名 → 用标题断言
       await page.getByRole('button', { name: /选择地点/ }).click();
-      await expect(page.getByText('选择地点')).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(
+        page.locator('.ant-modal-title').filter({ hasText: '选择地点' }),
+      ).toBeVisible({ timeout: 10_000 });
       await expect(page.getByPlaceholder(/搜索地点/)).toBeVisible();
-      await page.getByRole('button', { name: '取消' }).last().click();
+      // 地图选点弹窗是最后渲染的 modal → 取消用 last()
+      await page
+        .locator('.ant-modal-container')
+        .last()
+        .getByRole('button', { name: '取消' })
+        .click();
       // 改名提交
       await page.getByPlaceholder('请输入资料名称').fill(tmpDocRenamed);
       await page.getByRole('button', { name: /确\s*定/ }).click();

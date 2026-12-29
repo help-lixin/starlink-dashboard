@@ -271,18 +271,22 @@ test.describe
       await expect(
         page.getByRole('columnheader', { name: '菜单名称' }).first(),
       ).toBeVisible({ timeout: 20_000 });
-      // 默认折叠：点「展开/折叠」展开子行
+      // 默认折叠：点「展开/折叠」展开顶层 M 行
       await page.getByRole('button', { name: '展开/折叠' }).click();
+      // 叶子在二级 C 菜单（档案管理）下：再点其行首展开按钮
+      const astroRow = page.getByRole('row', { name: /档案管理/ }).first();
+      await expect(astroRow).toBeVisible({ timeout: 10_000 });
+      await astroRow.locator('.ant-table-row-expand-icon').click();
       // 叶子（F 按钮行）：rc-table 渲染同宽占位符（row-spaced），无可点展开图标
       const leafRow = page.getByRole('row', { name: /资料全量快照/ }).first();
       await expect(leafRow).toBeVisible({ timeout: 10_000 });
       await expect(leafRow.locator('.ant-table-row-expand-icon')).toHaveClass(
-        /row-spaced/,
+        /expand-icon-spaced/,
       );
-      // 有子级的目录行：仍是可点展开图标
+      // 有子级的目录/菜单行：仍是可点展开图标
       const folderRow = page.getByRole('row', { name: /系统管理/ }).first();
       await expect(folderRow.locator('.ant-table-row-expand-icon')).toHaveClass(
-        /row-(collapsed|expanded)/,
+        /expand-icon-(collapsed|expanded)/,
       );
     });
 
