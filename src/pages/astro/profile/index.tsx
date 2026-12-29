@@ -1,26 +1,39 @@
 /**
- * 档案管理（资料列表，astro-service）。
+ * 档案管理（资料列表，astro-service）— 树形表格（对齐菜单管理）。
  *
  * 与 app 端「资料列表」共库共语义（t_profile_folder / t_profile_document，
  * tenant_id = 当前登录人）：本页增删改直接落库，app 端经既有云同步
  * （启动 / 手动 / 本地变更防抖）自动采纳 —— 干净行服务端权威（updated_at）、
  * 删除走墓碑 delete-wins。
  *
+ * 树形结构（对齐菜单管理的呈现）：
+ * - 根目录行 = 纯前端合成（仅当存在 folderId 为空的散落资料时出现，不落库）；
+ * - 资料夹行 = 活文件夹，子行 = 夹下资料；资料行永远是叶子（不挂 children 键，
+ *   rc-table 对无键行渲染缩进占位符而非展开图标）；
+ * - expandable 受控展开，默认展开全部，工具栏「展开/折叠」一键切换；
+ * - 行内操作行内化（原「资料夹管理」弹窗移除）：夹行=修改(重命名)/新增资料/
+ *   删除(级联警示)；资料行=修改/删除；根目录行=新增资料。
+ *
  * 对齐 app 端字段语义（profile_list feature）：
  * - gender: 0 其他 / 1 男 / 2 女；
- * - gmtLabel: `UTC +8` 式标签，目录与 app 端 GmtOffsetCatalog 一致（37 项，
- *   −12:00 ~ +14:00 含 5:30/5:45/9:30 等半/45 分时区）；勾选夏令时时区 ±1h
- *   并钳制在目录端点（镜像 app ProfileEditViewModel 行为）；
- * - birthMillis: 出生墙钟按 UTC+8 解释的 epoch（app 端设备时区语义），
- *   展示/提交互为逆变换；
- * - 经纬度为 `112°E33'` / `27°N59'` 度分标签（镜像 app GeoCoordinate：
- *   分 ≤59、提交前归一化大写半球与两位分），额外限制经度 ≤180 / 纬度 ≤90。
+ * - gmtLabel: `UTC +8` 式标签，目录与 app 端 GmtOffsetCatalog 一致（37 项）；
+ *   勾选夏令时时区 ±1h 并钳制在目录端点（镜像 app ProfileEditViewModel）；
+ * - birthMillis: 出生墙钟按 UTC+8 解释的 epoch，展示/提交互为逆变换；
+ * - 经纬度输入对齐 app 三列滚轮的字段拆分：度 + 半球(E/W、N/S) + 分 三个控件，
+ *   提交时组装回 `112°E33'` / `27°N59'` 度分标签（镜像 app GeoCoordinate：
+ *   分 ≤59、两位补零），服务端存储与校验不变；半球无值默认 E/N；
+ * - 地图选点：MapPicker 弹窗（腾讯 JS API GL + WebServiceAPI JSONP），
+ *   key 来自 /list 响应 mapKey（未下发时隐藏地图行）；Select 回填地点 +
+ *   度/半球/分（decimalToParts 镜像 app GeoCoordinate.format 进位语义）。
  *
  * 权限：按钮级 <Access>（PERMS.astroProfile，URL 路径形式，见菜单管理）。
- * 分页：单租户资料量级小，服务端一次全量返回，request 内本地过滤 + 切片；
- * 后续量大再升级为服务端分页。
+ * 分页：单租户资料量级小，服务端一次全量返回，树形呈现不分页。
  */
-import { FolderOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  EnvironmentOutlined,
+  FolderOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
 import {
   type ActionType,
   PageContainer,
@@ -30,21 +43,23 @@ import {
 import { Access, useAccess } from '@umijs/max';
 import {
   Button,
+  Col,
   DatePicker,
   Divider,
   Form,
   Input,
-  List,
+  InputNumber,
   Modal,
   message,
   Popconfirm,
   Radio,
+  Row,
   Select,
   Space,
   Switch,
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 
 import { ASTRO_GENDER_DICTS, PERMS } from '@/constants/dicts';
 import {
@@ -59,6 +74,8 @@ import type {
   AstroProfileDocument,
   AstroProfileFolder,
 } from '@/services/typings';
+
+import MapPicker, { type MapPickResult } from './MapPicker';
 
 // ---------------------------------------------------------------------------
 // 时区目录与标签（镜像 app 端 GmtOffsetCatalog）
@@ -183,12 +200,54 @@ function formatCoordinate(coordinate: Coordinate): string {
   return `${coordinate.deg}°${coordinate.h}${String(coordinate.min).padStart(2, '0')}'`;
 }
 
+/** 十进制 → 度/半球/分（地图选点回填；分四舍五入 60 进位，镜像 app format） */
+function decimalToParts(
+  value: number,
+  maxDegrees: number,
+  positive: string,
+  negative: string,
+): Coordinate | null {
+  if (!Number.isFinite(value)) return null;
+  const hemisphere = value < 0 ? negative : positive;
+  const abs = Math.abs(value);
+  let deg = Math.floor(abs);
+  let min = Math.round((abs - deg) * 60);
+  if (min >= 60) {
+    deg += 1;
+    min = 0;
+  }
+  if (deg > maxDegrees) return null;
+  return { deg, h: hemisphere, min };
+}
+
 // ---------------------------------------------------------------------------
-// 页面
+// 树行模型（根目录行为纯前端合成，不落库）
 // ---------------------------------------------------------------------------
 
-/** 搜索表单里「根目录」的哨兵值（空串会被表单丢弃，哨兵避免歧义） */
-const ROOT_FOLDER = '__root__';
+interface RootRow {
+  rowType: 'root';
+  id: string;
+  name: string;
+  /** 根目录合成行无业务更新时间（列展示 '—'） */
+  updatedAtMillis?: undefined;
+  children?: TreeRow[];
+}
+
+interface FolderRow extends AstroProfileFolder {
+  rowType: 'folder';
+  children?: TreeRow[];
+}
+
+interface DocRow extends AstroProfileDocument {
+  rowType: 'doc';
+  /** 叶子节点不挂 children 键（rc-table 对空数组也渲染展开图标） */
+  children?: undefined;
+}
+
+type TreeRow = RootRow | FolderRow | DocRow;
+
+/** 根目录合成行 id（资料/文件夹 id 由服务端生成，不会冲突） */
+const ROOT_ROW_ID = '__root__';
 
 interface ProfileFormValues {
   name: string;
@@ -197,26 +256,67 @@ interface ProfileFormValues {
   gmtLabel: string;
   isDst?: boolean;
   place: string;
-  lonLabel: string;
-  latLabel: string;
+  lonDeg?: number;
+  lonHemi?: 'E' | 'W';
+  lonMin?: number;
+  latDeg?: number;
+  latHemi?: 'N' | 'S';
+  latMin?: number;
   /** '' = 根目录 */
   folderId?: string;
 }
+
+/** 度/分校验规则（required + 范围，与半球无值默认 E/N 一起镜像 app 滚轮语义） */
+function coordRules(
+  requiredMessage: string,
+  rangeMessage: string,
+  max: number,
+): React.ComponentProps<typeof Form.Item>['rules'] {
+  return [
+    { required: true, message: requiredMessage },
+    {
+      validator: (_rule: unknown, value?: number) =>
+        value == null || (value >= 0 && value <= max)
+          ? Promise.resolve()
+          : Promise.reject(new Error(rangeMessage)),
+    },
+  ];
+}
+
+const HEMI_LON_OPTIONS = [
+  { label: 'E', value: 'E' },
+  { label: 'W', value: 'W' },
+];
+const HEMI_LAT_OPTIONS = [
+  { label: 'N', value: 'N' },
+  { label: 'S', value: 'S' },
+];
+
+// ---------------------------------------------------------------------------
+// 页面
+// ---------------------------------------------------------------------------
 
 const AstroProfilePage: React.FC = () => {
   const access = useAccess();
   const actionRef = useRef<ActionType>(null);
   const [form] = Form.useForm<ProfileFormValues>();
-  const [open, setOpen] = useState(false);
+
+  const [docOpen, setDocOpen] = useState(false);
   const [title, setTitle] = useState('新增资料');
   const [saving, setSaving] = useState(false);
-  /** 当前编辑的资料 id（undefined = 新增） */
-  const [editingId, setEditingId] = useState<string | undefined>(undefined);
-  /** 文件夹（表格列展示 + 搜索/表单下拉；request 内刷新） */
-  const [folders, setFolders] = useState<AstroProfileFolder[]>([]);
-  const [docCounts, setDocCounts] = useState<Record<string, number>>({});
+  /** 当前编辑的资料（null = 新增） */
+  const [editingDoc, setEditingDoc] = useState<AstroProfileDocument | null>(
+    null,
+  );
 
-  // -- 资料夹管理弹窗 -------------------------------------------------------
+  /** 文件夹（表单下拉 + 行渲染；request 内刷新） */
+  const [folders, setFolders] = useState<AstroProfileFolder[]>([]);
+  /** 各文件夹（含根目录 ''）资料条数（级联删除警示文案用） */
+  const [docCounts, setDocCounts] = useState<Record<string, number>>({});
+  /** 地图选点 key（/list 下发；未配置时隐藏地图行） */
+  const [mapKey, setMapKey] = useState('');
+
+  // -- 资料夹弹窗 -----------------------------------------------------------
   const [folderOpen, setFolderOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [folderEditing, setFolderEditing] = useState<AstroProfileFolder | null>(
@@ -224,33 +324,44 @@ const AstroProfilePage: React.FC = () => {
   );
   const [folderSaving, setFolderSaving] = useState(false);
 
-  const folderMap = useMemo(
-    () => new Map(folders.map((f) => [f.id, f])),
-    [folders],
-  );
-  const searchFolderOptions = useMemo(
-    () => [
-      { label: '根目录', value: ROOT_FOLDER },
-      ...folders.map((f) => ({ label: f.name, value: f.id })),
-    ],
-    [folders],
+  // -- 受控展开（默认全部展开一次） ------------------------------------------
+  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
+  const allParentKeysRef = useRef<React.Key[]>([]);
+  const firstLoadRef = useRef(true);
+
+  // -- 地图选点弹窗 ----------------------------------------------------------
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerInitial, setPickerInitial] = useState({
+    name: '',
+    latitude: 0,
+    longitude: 0,
+  });
+
+  // -- 新增 / 修改资料 -------------------------------------------------------
+
+  const handleAddDoc = useCallback(
+    (folder?: FolderRow) => {
+      form.resetFields();
+      form.setFieldsValue({
+        gender: 0,
+        gmtLabel: formatGmtLabel(DEFAULT_GMT_MINUTES),
+        isDst: false,
+        folderId: folder ? folder.id : '',
+        // 半球无值默认 E/N（镜像 app 滚轮语义）
+        lonHemi: 'E',
+        latHemi: 'N',
+      });
+      setEditingDoc(null);
+      setTitle('新增资料');
+      setDocOpen(true);
+    },
+    [form],
   );
 
-  const handleAdd = useCallback(() => {
-    form.resetFields();
-    form.setFieldsValue({
-      gender: 0,
-      gmtLabel: formatGmtLabel(DEFAULT_GMT_MINUTES),
-      isDst: false,
-      folderId: '',
-    });
-    setEditingId(undefined);
-    setTitle('新增资料');
-    setOpen(true);
-  }, [form]);
-
-  const handleUpdate = useCallback(
-    (row: AstroProfileDocument) => {
+  const handleUpdateDoc = useCallback(
+    (row: DocRow) => {
+      const lon = parseCoordinate(row.lonLabel, LON_PATTERN, 180);
+      const lat = parseCoordinate(row.latLabel, LAT_PATTERN, 90);
       form.resetFields();
       form.setFieldsValue({
         name: row.name,
@@ -259,13 +370,17 @@ const AstroProfilePage: React.FC = () => {
         gmtLabel: row.gmtLabel,
         isDst: row.isDst,
         place: row.place,
-        lonLabel: row.lonLabel,
-        latLabel: row.latLabel,
+        lonDeg: lon?.deg,
+        lonHemi: (lon?.h as 'E' | 'W') ?? 'E',
+        lonMin: lon?.min,
+        latDeg: lat?.deg,
+        latHemi: (lat?.h as 'N' | 'S') ?? 'N',
+        latMin: lat?.min,
         folderId: row.folderId ?? '',
       });
-      setEditingId(row.id);
+      setEditingDoc(row);
       setTitle('修改资料');
-      setOpen(true);
+      setDocOpen(true);
     },
     [form],
   );
@@ -284,56 +399,72 @@ const AstroProfilePage: React.FC = () => {
     [form],
   );
 
-  /** 提交（rules 已校验格式，此处再做一次解析以生成规范化标签） */
-  const handleSubmit = useCallback(async () => {
+  /** 提交：度/半球/分 → 组装度分标签（分两位补零）原样提交服务端 */
+  const handleSubmitDoc = useCallback(async () => {
     const values = await form.validateFields();
-    const lon = parseCoordinate(values.lonLabel, LON_PATTERN, 180);
-    const lat = parseCoordinate(values.latLabel, LAT_PATTERN, 90);
-    if (!lon || !lat) {
+    const lonLabel = formatCoordinate({
+      deg: values.lonDeg ?? 0,
+      h: values.lonHemi ?? 'E',
+      min: values.lonMin ?? 0,
+    });
+    const latLabel = formatCoordinate({
+      deg: values.latDeg ?? 0,
+      h: values.latHemi ?? 'N',
+      min: values.latMin ?? 0,
+    });
+    const lon = parseCoordinate(lonLabel, LON_PATTERN, 180);
+    const lat = parseCoordinate(latLabel, LAT_PATTERN, 90);
+    if (!lon || !lat || !values.birth) {
       message.error('经纬度格式不正确');
       return;
     }
     setSaving(true);
     try {
       const payload = {
-        id: editingId,
+        id: editingDoc?.id,
         folderId: values.folderId || null,
         name: values.name.trim(),
         gender: values.gender,
-        birthMillis: wallToMillis(values.birth as Dayjs),
+        birthMillis: wallToMillis(values.birth),
         gmtLabel: values.gmtLabel,
         isDst: Boolean(values.isDst),
         place: values.place.trim(),
         lonLabel: formatCoordinate(lon),
         latLabel: formatCoordinate(lat),
       };
-      if (editingId) {
+      if (editingDoc) {
         await updateProfile(payload);
         message.success('修改成功');
       } else {
         await addProfile(payload);
         message.success('新增成功');
       }
-      setOpen(false);
+      setDocOpen(false);
       actionRef.current?.reload();
     } catch {
       // 业务错误（重名/孤儿/表单校验）已由 unwrap/antd 提示
     } finally {
       setSaving(false);
     }
-  }, [editingId, form]);
+  }, [editingDoc, form]);
 
-  const handleDelete = useCallback(async (row: AstroProfileDocument) => {
+  const handleDeleteDoc = useCallback(async (row: DocRow) => {
     await delProfile(row.id);
     message.success('删除成功');
-    // 对齐既有页面：删除后回到第一页重新查询
-    actionRef.current?.reloadAndRest?.();
+    actionRef.current?.reload();
   }, []);
 
-  // -- 资料夹管理 -----------------------------------------------------------
-  const openFolderModal = useCallback(() => {
+  // -- 资料夹（行内操作，原独立弹窗移除） ------------------------------------
+
+  const handleAddFolder = useCallback(() => {
     setFolderEditing(null);
     setFolderName('');
+    setFolderOpen(true);
+  }, []);
+
+  const handleRenameFolder = useCallback((row: FolderRow) => {
+    setFolderEditing(row);
+    setFolderName(row.name);
     setFolderOpen(true);
   }, []);
 
@@ -346,6 +477,7 @@ const AstroProfilePage: React.FC = () => {
       message.success(folderEditing ? '重命名成功' : '新建成功');
       setFolderEditing(null);
       setFolderName('');
+      setFolderOpen(false);
       actionRef.current?.reload();
     } catch {
       // 重名 4001 等已由 unwrap 提示
@@ -354,17 +486,88 @@ const AstroProfilePage: React.FC = () => {
     }
   }, [folderEditing, folderName]);
 
-  const handleDeleteFolder = useCallback(async (folder: AstroProfileFolder) => {
-    await delFolder(folder.id);
+  const handleDeleteFolder = useCallback(async (row: FolderRow) => {
+    await delFolder(row.id);
     message.success('删除成功');
     actionRef.current?.reload();
   }, []);
 
-  const columns: ProColumns<AstroProfileDocument>[] = [
-    { title: '名称', dataIndex: 'name', ellipsis: true },
+  // -- 展开 / 折叠 -----------------------------------------------------------
+
+  const toggleExpand = useCallback(() => {
+    const all = allParentKeysRef.current;
+    const isAll =
+      all.length > 0 && all.every((key) => expandedRowKeys.includes(key));
+    setExpandedRowKeys(isAll ? [] : [...all]);
+  }, [expandedRowKeys]);
+
+  // -- 地图选点 --------------------------------------------------------------
+
+  /** 表单当前度/半球/分 → 十进制（供地图初始中心；空值由弹窗回退北京） */
+  const fieldsToDecimal = useCallback(
+    (axis: 'lon' | 'lat'): number => {
+      const deg = form.getFieldValue(`${axis}Deg`) as number | undefined;
+      const hemi = form.getFieldValue(`${axis}Hemi`) as string | undefined;
+      const min = form.getFieldValue(`${axis}Min`) as number | undefined;
+      if (deg == null && min == null) return 0;
+      const value = (deg ?? 0) + (min ?? 0) / 60;
+      return hemi === 'W' || hemi === 'S' ? -value : value;
+    },
+    [form],
+  );
+
+  const openPicker = useCallback(() => {
+    setPickerInitial({
+      name: (form.getFieldValue('place') as string) ?? '',
+      latitude: fieldsToDecimal('lat'),
+      longitude: fieldsToDecimal('lon'),
+    });
+    setPickerOpen(true);
+  }, [fieldsToDecimal, form]);
+
+  /** Select 回填：地点 + 度/半球/分（decimalToParts 镜像 app format 语义） */
+  const applyMapPick = useCallback(
+    (result: MapPickResult) => {
+      const lon = decimalToParts(result.longitude, 180, 'E', 'W');
+      const lat = decimalToParts(result.latitude, 90, 'N', 'S');
+      if (!lon || !lat) {
+        message.error('所选地点坐标超出可录入范围');
+        return;
+      }
+      form.setFieldsValue({
+        place: result.name,
+        lonDeg: lon.deg,
+        lonHemi: lon.h as 'E' | 'W',
+        lonMin: lon.min,
+        latDeg: lat.deg,
+        latHemi: lat.h as 'N' | 'S',
+        latMin: lat.min,
+      });
+      setPickerOpen(false);
+      message.success('已回填地点与经纬度');
+    },
+    [form],
+  );
+
+  // -- 列定义 ----------------------------------------------------------------
+
+  const columns: ProColumns<TreeRow>[] = [
+    {
+      title: '名称',
+      dataIndex: 'name',
+      ellipsis: true,
+      render: (_, row) =>
+        row.rowType === 'doc' ? (
+          row.name
+        ) : (
+          <span>
+            <FolderOutlined style={{ color: '#1677ff', marginRight: 6 }} />
+            {row.name}
+          </span>
+        ),
+    },
     {
       title: '性别',
-      dataIndex: 'gender',
       width: 90,
       valueType: 'select',
       valueEnum: Object.fromEntries(
@@ -372,63 +575,56 @@ const AstroProfilePage: React.FC = () => {
       ),
       render: (_, row) => (
         <>
-          {ASTRO_GENDER_DICTS.find((d) => d.value === String(row.gender))
-            ?.label ?? row.gender}
+          {row.rowType === 'doc'
+            ? (ASTRO_GENDER_DICTS.find((d) => d.value === String(row.gender))
+                ?.label ?? row.gender)
+            : '—'}
         </>
       ),
     },
     {
       title: '出生时间',
-      dataIndex: 'birthMillis',
       width: 230,
       search: false,
       render: (_, row) => (
         <>
-          {formatBirth(row.birthMillis)}
-          <span style={{ color: '#999' }}>
-            {`（${row.gmtLabel}${row.isDst ? ' · 夏令时' : ''}）`}
-          </span>
+          {row.rowType === 'doc' ? (
+            <>
+              {formatBirth(row.birthMillis)}
+              <span style={{ color: '#999' }}>
+                {`（${row.gmtLabel}${row.isDst ? ' · 夏令时' : ''}）`}
+              </span>
+            </>
+          ) : (
+            '—'
+          )}
         </>
       ),
     },
-    { title: '地点', dataIndex: 'place', ellipsis: true, search: false },
+    {
+      title: '地点',
+      dataIndex: 'place',
+      ellipsis: true,
+      search: false,
+      render: (_, row) => <>{row.rowType === 'doc' ? row.place : '—'}</>,
+    },
     {
       title: '经纬度',
-      dataIndex: 'lonLabel',
       width: 170,
       search: false,
-      render: (_, row) => <>{`${row.lonLabel} ${row.latLabel}`}</>,
-    },
-    {
-      title: '所属文件夹',
-      dataIndex: 'folderName',
-      search: false,
-      ellipsis: true,
       render: (_, row) => (
-        <>
-          {row.folderId
-            ? (folderMap.get(row.folderId)?.name ?? row.folderId)
-            : '根目录'}
-        </>
+        <>{row.rowType === 'doc' ? `${row.lonLabel} ${row.latLabel}` : '—'}</>
       ),
-    },
-    {
-      title: '所属文件夹',
-      dataIndex: 'folderId',
-      hideInTable: true,
-      valueType: 'select',
-      fieldProps: { options: searchFolderOptions, allowClear: true },
     },
     {
       title: '更新时间',
-      dataIndex: 'updatedAtMillis',
       width: 160,
       search: false,
       render: (_, row) => (
         <>
           {row.updatedAtMillis
             ? dayjs(row.updatedAtMillis).format('YYYY-MM-DD HH:mm')
-            : '-'}
+            : '—'}
         </>
       ),
     },
@@ -436,96 +632,190 @@ const AstroProfilePage: React.FC = () => {
       title: '操作',
       key: 'option',
       fixed: 'right',
-      width: 130,
+      width: 190,
       search: false,
-      render: (_, row) => (
-        <Space split={<Divider type="vertical" />} size={0} wrap={false}>
-          <Access accessible={access.hasPerm(PERMS.astroProfile.edit)}>
-            <a onClick={() => handleUpdate(row)}>修改</a>
-          </Access>
-          <Access accessible={access.hasPerm(PERMS.astroProfile.del)}>
-            <Popconfirm
-              title={`是否确认删除资料"${row.name}"？其关联的 app 端将在下次同步时删除。`}
-              okText="确认"
-              cancelText="取消"
-              onConfirm={() => handleDelete(row)}
-            >
-              <a style={{ color: '#ff4d4f' }}>删除</a>
-            </Popconfirm>
-          </Access>
-        </Space>
-      ),
+      render: (_, row) => {
+        if (row.rowType === 'root') {
+          return (
+            <Access accessible={access.hasPerm(PERMS.astroProfile.add)}>
+              <a onClick={() => handleAddDoc()}>新增资料</a>
+            </Access>
+          );
+        }
+        if (row.rowType === 'folder') {
+          return (
+            <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+              <Access
+                accessible={access.hasPerm(PERMS.astroProfile.folderSave)}
+              >
+                <a onClick={() => handleRenameFolder(row)}>修改</a>
+              </Access>
+              <Access accessible={access.hasPerm(PERMS.astroProfile.add)}>
+                <a onClick={() => handleAddDoc(row)}>新增资料</a>
+              </Access>
+              <Access accessible={access.hasPerm(PERMS.astroProfile.folderDel)}>
+                <Popconfirm
+                  title={`删除资料夹"${row.name}"将一并删除其下 ${
+                    docCounts[row.id] ?? 0
+                  } 条资料（app 端同步删除），确认？`}
+                  okText="确认"
+                  cancelText="取消"
+                  onConfirm={() => handleDeleteFolder(row)}
+                >
+                  <a style={{ color: '#ff4d4f' }}>删除</a>
+                </Popconfirm>
+              </Access>
+            </Space>
+          );
+        }
+        return (
+          <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+            <Access accessible={access.hasPerm(PERMS.astroProfile.edit)}>
+              <a onClick={() => handleUpdateDoc(row)}>修改</a>
+            </Access>
+            <Access accessible={access.hasPerm(PERMS.astroProfile.del)}>
+              <Popconfirm
+                title={`是否确认删除资料"${row.name}"？其关联的 app 端将在下次同步时删除。`}
+                okText="确认"
+                cancelText="取消"
+                onConfirm={() => handleDeleteDoc(row)}
+              >
+                <a style={{ color: '#ff4d4f' }}>删除</a>
+              </Popconfirm>
+            </Access>
+          </Space>
+        );
+      },
     },
   ];
 
   return (
     <PageContainer>
-      <ProTable<AstroProfileDocument>
+      <ProTable<TreeRow>
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
         scroll={{ x: 1200 }}
+        // 树形表格：展开/折叠受控（按钮切换 / 手动展开都同步）
+        expandable={{
+          expandedRowKeys,
+          onExpandedRowsChange: (keys) => {
+            setExpandedRowKeys([...keys]);
+          },
+        }}
         request={async (params) => {
           const list = await listProfiles();
           const nextFolders = list.folders ?? [];
+          const rawDocs = list.documents ?? [];
           setFolders(nextFolders);
-          // 各文件夹资料条数（资料夹管理弹窗展示用）
+          setMapKey(list.mapKey ?? '');
           const counts: Record<string, number> = {};
-          for (const doc of list.documents ?? []) {
+          for (const doc of rawDocs) {
             const key = doc.folderId ?? '';
             counts[key] = (counts[key] ?? 0) + 1;
           }
           setDocCounts(counts);
-          // 本地过滤（单租户量级小，服务端一次全量返回）
+
+          // 本地过滤（单租户量级小）：资料按名称关键字 + 性别；
+          // 资料夹按「名称命中 或 存在命中资料」保留（父子链不丢行）
           const kw = ((params.name as string) || '').trim();
           const gender = params.gender;
-          const folderId = params.folderId as string | undefined;
-          let docs = list.documents ?? [];
-          if (kw) docs = docs.filter((d) => d.name.includes(kw));
+          let docs = rawDocs;
+          if (kw) {
+            docs = docs.filter((d) => d.name.includes(kw));
+          }
           if (gender !== undefined && gender !== null && gender !== '') {
             docs = docs.filter((d) => String(d.gender) === String(gender));
-          }
-          if (folderId !== undefined && folderId !== null && folderId !== '') {
-            docs = docs.filter((d) =>
-              folderId === ROOT_FOLDER ? !d.folderId : d.folderId === folderId,
-            );
           }
           docs = [...docs].sort(
             (a, b) => (b.updatedAtMillis ?? 0) - (a.updatedAtMillis ?? 0),
           );
-          const current = params.current ?? 1;
-          const pageSize = params.pageSize ?? 10;
-          return {
-            data: docs.slice((current - 1) * pageSize, current * pageSize),
-            total: docs.length,
-            success: true,
+          const byFolder = new Map<string, AstroProfileDocument[]>();
+          for (const doc of docs) {
+            const key = doc.folderId ?? '';
+            const arr = byFolder.get(key);
+            if (arr) {
+              arr.push(doc);
+            } else {
+              byFolder.set(key, [doc]);
+            }
+          }
+          const toDocRows = (
+            arr: AstroProfileDocument[] | undefined,
+          ): TreeRow[] | undefined => {
+            if (!arr || arr.length === 0) return undefined;
+            return arr.map((d) => ({ ...d, rowType: 'doc' as const }));
           };
+
+          // 组树：根目录合成行（仅散落资料时出现，不落库）+ 资料夹行
+          const tree: TreeRow[] = [];
+          const rootChildren = toDocRows(byFolder.get(''));
+          if (rootChildren) {
+            tree.push({
+              rowType: 'root',
+              id: ROOT_ROW_ID,
+              name: '根目录',
+              children: rootChildren,
+            });
+          }
+          for (const folder of nextFolders) {
+            const children = toDocRows(byFolder.get(folder.id));
+            if (kw && !folder.name.includes(kw) && !children) continue;
+            const row: FolderRow = {
+              ...folder,
+              rowType: 'folder',
+              ...(children ? { children } : {}),
+            };
+            tree.push(row);
+          }
+
+          // 受控展开：首次加载展开全部；之后保留用户操作
+          const parentKeys = tree
+            .filter((row) => row.children && row.children.length > 0)
+            .map((row) => row.id);
+          allParentKeysRef.current = parentKeys;
+          if (firstLoadRef.current) {
+            setExpandedRowKeys(parentKeys);
+            firstLoadRef.current = false;
+          }
+          return { data: tree, success: true };
         }}
         toolBarRender={() => [
           <Access
-            key="folder"
+            key="folderAdd"
             accessible={access.hasPerm(PERMS.astroProfile.folderSave)}
           >
-            <Button icon={<FolderOutlined />} onClick={openFolderModal}>
-              资料夹
+            <Button icon={<FolderOutlined />} onClick={handleAddFolder}>
+              新增资料夹
             </Button>
           </Access>,
-          <Access key="add" accessible={access.hasPerm(PERMS.astroProfile.add)}>
-            <Button type="primary" icon={<PlusOutlined />} onClick={handleAdd}>
+          <Access
+            key="docAdd"
+            accessible={access.hasPerm(PERMS.astroProfile.add)}
+          >
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => handleAddDoc()}
+            >
               新增资料
             </Button>
           </Access>,
+          <Button key="toggle" onClick={toggleExpand}>
+            展开/折叠
+          </Button>,
         ]}
         search={{ labelWidth: 'auto' }}
-        pagination={{ defaultPageSize: 10, showSizeChanger: true }}
+        pagination={false}
       />
 
+      {/* 新增 / 修改资料 */}
       <Modal
         title={title}
-        open={open}
+        open={docOpen}
         width={640}
-        onCancel={() => setOpen(false)}
-        onOk={handleSubmit}
+        onCancel={() => setDocOpen(false)}
+        onOk={handleSubmitDoc}
         confirmLoading={saving}
         destroyOnHidden
       >
@@ -583,6 +873,13 @@ const AstroProfilePage: React.FC = () => {
               onChange={handleDstChange}
             />
           </Form.Item>
+          {mapKey && (
+            <Form.Item label="地图">
+              <Button icon={<EnvironmentOutlined />} onClick={openPicker}>
+                选择地点
+              </Button>
+            </Form.Item>
+          )}
           <Form.Item
             name="place"
             label="地点"
@@ -590,43 +887,93 @@ const AstroProfilePage: React.FC = () => {
           >
             <Input placeholder="请输入出生地点（城市名）" maxLength={128} />
           </Form.Item>
-          <Form.Item
-            name="lonLabel"
-            label="经度"
-            rules={[
-              { required: true, message: '经度不能为空' },
-              {
-                validator: (_, value: string) => {
-                  if (!value || !parseCoordinate(value, LON_PATTERN, 180)) {
-                    return Promise.reject(
-                      new Error("格式须为 112°E33'（度 0~180，分 0~59）"),
-                    );
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
-          >
-            <Input placeholder="如 112°E33'" maxLength={16} />
+          {/* 经度：度 + 半球(E/W) + 分（对齐 app 三列滚轮拆分） */}
+          <Form.Item label="经度" required style={{ marginBottom: 8 }}>
+            <Row gutter={8}>
+              <Col span={9}>
+                <Form.Item
+                  name="lonDeg"
+                  rules={coordRules('请输入度数', '度数需在 0~180', 180)}
+                  style={{ marginBottom: 8 }}
+                >
+                  <InputNumber
+                    min={0}
+                    max={180}
+                    precision={0}
+                    placeholder="度"
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item
+                  name="lonHemi"
+                  rules={[{ required: true, message: '选择半球' }]}
+                  style={{ marginBottom: 8 }}
+                >
+                  <Select options={HEMI_LON_OPTIONS} placeholder="半球" />
+                </Form.Item>
+              </Col>
+              <Col span={9}>
+                <Form.Item
+                  name="lonMin"
+                  rules={coordRules('请输入分数', '分数需在 0~59', 59)}
+                  style={{ marginBottom: 8 }}
+                >
+                  <InputNumber
+                    min={0}
+                    max={59}
+                    precision={0}
+                    placeholder="分"
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
           </Form.Item>
-          <Form.Item
-            name="latLabel"
-            label="纬度"
-            rules={[
-              { required: true, message: '纬度不能为空' },
-              {
-                validator: (_, value: string) => {
-                  if (!value || !parseCoordinate(value, LAT_PATTERN, 90)) {
-                    return Promise.reject(
-                      new Error("格式须为 27°N59'（度 0~90，分 0~59）"),
-                    );
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
-          >
-            <Input placeholder="如 27°N59'" maxLength={16} />
+          {/* 纬度：度 + 半球(N/S) + 分 */}
+          <Form.Item label="纬度" required style={{ marginBottom: 8 }}>
+            <Row gutter={8}>
+              <Col span={9}>
+                <Form.Item
+                  name="latDeg"
+                  rules={coordRules('请输入度数', '度数需在 0~90', 90)}
+                  style={{ marginBottom: 8 }}
+                >
+                  <InputNumber
+                    min={0}
+                    max={90}
+                    precision={0}
+                    placeholder="度"
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item
+                  name="latHemi"
+                  rules={[{ required: true, message: '选择半球' }]}
+                  style={{ marginBottom: 8 }}
+                >
+                  <Select options={HEMI_LAT_OPTIONS} placeholder="半球" />
+                </Form.Item>
+              </Col>
+              <Col span={9}>
+                <Form.Item
+                  name="latMin"
+                  rules={coordRules('请输入分数', '分数需在 0~59', 59)}
+                  style={{ marginBottom: 8 }}
+                >
+                  <InputNumber
+                    min={0}
+                    max={59}
+                    precision={0}
+                    placeholder="分"
+                    style={{ width: '100%' }}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
           </Form.Item>
           <Form.Item name="folderId" label="所属文件夹">
             <Select
@@ -641,92 +988,41 @@ const AstroProfilePage: React.FC = () => {
         </Form>
       </Modal>
 
+      {/* 资料夹新建 / 重命名（行内操作的承载弹窗） */}
       <Modal
-        title="资料夹管理"
+        title={
+          folderEditing ? `重命名资料夹「${folderEditing.name}」` : '新建资料夹'
+        }
         open={folderOpen}
-        width={520}
-        footer={null}
+        width={480}
         onCancel={() => setFolderOpen(false)}
+        onOk={submitFolder}
+        okText={folderEditing ? '保存' : '新建'}
+        okButtonProps={{ disabled: !folderName.trim() }}
+        confirmLoading={folderSaving}
         destroyOnHidden
       >
-        <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
-          <Input
-            value={folderName}
-            maxLength={64}
-            placeholder={
-              folderEditing
-                ? `重命名「${folderEditing.name}」`
-                : '输入新资料夹名称'
-            }
-            onChange={(e) => setFolderName(e.target.value)}
-            onPressEnter={submitFolder}
-          />
-          <Access accessible={access.hasPerm(PERMS.astroProfile.folderSave)}>
-            <Button
-              type="primary"
-              loading={folderSaving}
-              disabled={!folderName.trim()}
-              onClick={submitFolder}
-            >
-              {folderEditing ? '保存' : '新建'}
-            </Button>
-          </Access>
-        </Space.Compact>
-        {folderEditing && (
-          <Button
-            type="link"
-            size="small"
-            style={{ padding: 0, marginBottom: 8 }}
-            onClick={() => {
-              setFolderEditing(null);
-              setFolderName('');
-            }}
-          >
-            取消重命名
-          </Button>
-        )}
-        <List
-          dataSource={folders}
-          locale={{ emptyText: '暂无资料夹，新建资料默认在根目录' }}
-          renderItem={(folder) => (
-            <List.Item
-              actions={[
-                <Access
-                  key="rename"
-                  accessible={access.hasPerm(PERMS.astroProfile.folderSave)}
-                >
-                  <a
-                    onClick={() => {
-                      setFolderEditing(folder);
-                      setFolderName(folder.name);
-                    }}
-                  >
-                    重命名
-                  </a>
-                </Access>,
-                <Access
-                  key="del"
-                  accessible={access.hasPerm(PERMS.astroProfile.folderDel)}
-                >
-                  <Popconfirm
-                    title={`删除"${folder.name}"将同时删除其下全部资料（app 端同步删除），确认？`}
-                    okText="确认"
-                    cancelText="取消"
-                    onConfirm={() => handleDeleteFolder(folder)}
-                  >
-                    <a style={{ color: '#ff4d4f' }}>删除</a>
-                  </Popconfirm>
-                </Access>,
-              ]}
-            >
-              <List.Item.Meta
-                title={folder.name}
-                description={`资料 ${docCounts[folder.id] ?? 0} 条`}
-              />
-            </List.Item>
-          )}
+        <Input
+          value={folderName}
+          maxLength={64}
+          placeholder="输入资料夹名称"
+          onChange={(e) => setFolderName(e.target.value)}
+          onPressEnter={submitFolder}
         />
       </Modal>
+
+      {/* 地图选点（key 来自 /list；未下发时不渲染入口与弹窗） */}
+      {mapKey && (
+        <MapPicker
+          open={pickerOpen}
+          mapKey={mapKey}
+          initialName={pickerInitial.name}
+          initialLatitude={pickerInitial.latitude}
+          initialLongitude={pickerInitial.longitude}
+          onCancel={() => setPickerOpen(false)}
+          onSelect={applyMapPick}
+        />
+      )}
     </PageContainer>
   );
 };

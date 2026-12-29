@@ -1,0 +1,303 @@
+import { expect, type Page, test } from '@playwright/test';
+
+/**
+ * 档案管理 E2E（树形表格 + 坐标三控件 + 地图选点弹窗）。
+ *
+ * 运行方式（本机，dev 代理直连真实后端）：
+ *   E2E_TOKEN=<jwt> npx playwright test e2e/profile.spec.ts
+ *
+ * 认证：不测登录。token 注入 localStorage._token（与 integration.spec 一致）。
+ * 数据安全：临时数据 e2e- 前缀，用后即删（afterEach 兜底清理）。
+ *
+ * 覆盖点：
+ * - 树形表格：默认展开全部、叶子节点不渲染展开图标（占位符）、展开/折叠切换；
+ * - 资料夹：新建（工具栏）/ 重命名 / 级联删除（行内操作，原独立弹窗已移除）；
+ * - 资料：新增（度/半球/分三控件组装 `112°E33'`）/ 修改 / 删除；
+ * - 地图选点：编辑弹窗「选择地点」入口可开弹窗（GL 渲染不深度断言，防抖动）。
+ */
+
+const TOKEN = process.env.E2E_TOKEN ?? '';
+
+const authToken = {
+  accessToken: TOKEN,
+  tokenType: 'Bearer',
+  expiresIn: 7200,
+  refreshToken: 'e2e-no-refresh',
+  jti: 'e2e-jti',
+};
+
+test.beforeEach(() => {
+  expect(TOKEN, 'E2E_TOKEN 未设置').toBeTruthy();
+});
+
+test.describe
+  .serial('档案管理（树形表格 + 三控件坐标 + 地图选点）', () => {
+    let page: Page;
+    const stamp = Date.now().toString().slice(-8);
+    const tmpFolderName = `e2e-f-${stamp}`;
+    const tmpFolderRenamed = `${tmpFolderName}-改`;
+    const tmpDocName = `e2e-d-${stamp}`;
+    const tmpDocRenamed = `${tmpDocName}-改`;
+
+    test.beforeAll(async ({ browser }) => {
+      const context = await browser.newContext();
+      await context.addInitScript((token) => {
+        window.localStorage.setItem('_token', JSON.stringify(token));
+      }, authToken);
+      page = await context.newPage();
+    });
+
+    // 兜底清理（用例中途失败时残留的临时资料/资料夹）
+    test.afterAll(async () => {
+      const cleanupRow = async (keyword: RegExp, isFolder: boolean) => {
+        try {
+          await page.goto('/astro/profile/index', {
+            waitUntil: 'domcontentloaded',
+          });
+          await page
+            .getByRole('columnheader', { name: '名称' })
+            .first()
+            .waitFor({ state: 'visible', timeout: 20_000 });
+          const row = page.getByRole('row', { name: keyword }).first();
+          if ((await row.count()) === 0) return;
+          // 若在折叠的资料夹下，先点展开
+          const icon = row.locator('.ant-table-row-expand-icon');
+          if ((await icon.count()) > 0) {
+            const collapsed = await icon.evaluate((el) =>
+              el.className.includes('collapsed'),
+            );
+            if (collapsed) await icon.click();
+          }
+          await row.getByText('删除', { exact: true }).click();
+          await page.getByText('确认', { exact: true }).first().click();
+          await page.waitForTimeout(1500);
+          void isFolder;
+        } catch {
+          // 清理失败不影响测试结论
+        }
+      };
+      await cleanupRow(new RegExp(tmpDocRenamed), false);
+      await cleanupRow(new RegExp(tmpDocName), false);
+      await cleanupRow(new RegExp(tmpFolderRenamed), true);
+      await cleanupRow(new RegExp(tmpFolderName), true);
+      await page.close();
+    });
+
+    const gotoProfile = async () => {
+      await page.goto('/astro/profile/index', {
+        waitUntil: 'domcontentloaded',
+      });
+      await expect(
+        page.getByRole('columnheader', { name: '名称' }).first(),
+      ).toBeVisible({ timeout: 20_000 });
+    };
+
+    // ------------------------------------------------------------------
+    // 1. 资料夹：工具栏新建
+    // ------------------------------------------------------------------
+    test('资料夹：工具栏新建临时资料夹', async () => {
+      await gotoProfile();
+      await page.getByRole('button', { name: '新增资料夹' }).click();
+      await expect(page.getByText('新建资料夹')).toBeVisible({
+        timeout: 10_000,
+      });
+      await page.getByPlaceholder('输入资料夹名称').fill(tmpFolderName);
+      await page.getByRole('button', { name: '新建', exact: true }).click();
+      await expect(page.getByText('新建成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByRole('cell', { name: tmpFolderName })).toBeVisible(
+        { timeout: 10_000 },
+      );
+    });
+
+    // ------------------------------------------------------------------
+    // 2. 资料：行内新增（预选资料夹）+ 三控件坐标组装
+    // ------------------------------------------------------------------
+    test('资料：行内新增（三控件坐标 + 出生时间）', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      await folderRow.getByText('新增资料', { exact: true }).click();
+      await expect(page.getByText('新增资料', { exact: true })).toBeVisible({
+        timeout: 10_000,
+      });
+      await page.getByPlaceholder('请输入资料名称').fill(tmpDocName);
+      // 性别：男
+      await page.getByText('男', { exact: true }).first().click();
+      // 出生时间：键盘输入 + Enter 提交
+      const birthInput = page.getByPlaceholder('请选择日期');
+      await birthInput.click();
+      await birthInput.fill('1990-01-01 12:00');
+      await page.keyboard.press('Enter');
+      // 经度 112 / E(默认) / 33；纬度 27 / N(默认) / 59
+      const lonGroup = page
+        .locator('.ant-form-item')
+        .filter({ hasText: /^经度/ })
+        .first();
+      await lonGroup.getByPlaceholder('度').fill('112');
+      await lonGroup.getByPlaceholder('分').fill('33');
+      const latGroup = page
+        .locator('.ant-form-item')
+        .filter({ hasText: /^纬度/ })
+        .first();
+      await latGroup.getByPlaceholder('度').fill('27');
+      await latGroup.getByPlaceholder('分').fill('59');
+      await page.getByRole('button', { name: /确\s*定/ }).click();
+      await expect(page.getByText('新增成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      // 新建后 reload，新资料夹保留用户的折叠态 → 手动展开后再断言子行
+      const folderRowAfter = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await folderRowAfter.locator('.ant-table-row-expand-icon').click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toBeVisible({
+        timeout: 10_000,
+      });
+    });
+
+    // ------------------------------------------------------------------
+    // 3. 树形：叶子节点无展开图标（占位符），父行有可点图标
+    // ------------------------------------------------------------------
+    test('树形表格：叶子节点不渲染展开图标', async () => {
+      await gotoProfile();
+      const docRow = page.getByRole('row', { name: tmpDocName }).first();
+      await expect(docRow).toBeVisible({ timeout: 10_000 });
+      // 叶子：占位符（row-spaced），无 collapsed/expanded 可点图标
+      const leafIcon = docRow.locator('.ant-table-row-expand-icon');
+      await expect(leafIcon).toHaveClass(/row-spaced/);
+      // 父行（资料夹）：可点展开图标
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
+      await expect(folderIcon).toHaveClass(/row-(collapsed|expanded)/);
+    });
+
+    // ------------------------------------------------------------------
+    // 4. 展开 / 折叠切换
+    // ------------------------------------------------------------------
+    test('树形表格：工具栏展开/折叠一键切换', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      // 先确保展开
+      const icon = folderRow.locator('.ant-table-row-expand-icon');
+      const collapsed = await icon.evaluate((el) =>
+        el.className.includes('collapsed'),
+      );
+      if (collapsed) await icon.click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toBeVisible();
+      // 一键折叠 → 子行隐藏
+      await page.getByRole('button', { name: '展开/折叠' }).click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toHaveCount(
+        0,
+        { timeout: 10_000 },
+      );
+      // 一键展开 → 子行恢复
+      await page.getByRole('button', { name: '展开/折叠' }).click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toBeVisible({
+        timeout: 10_000,
+      });
+    });
+
+    // ------------------------------------------------------------------
+    // 5. 资料修改 + 地图选点弹窗开关
+    // ------------------------------------------------------------------
+    test('资料：修改名称 + 地图选点弹窗可开可关', async () => {
+      await gotoProfile();
+      const docRow = page.getByRole('row', { name: tmpDocName }).first();
+      await expect(docRow).toBeVisible({ timeout: 10_000 });
+      await docRow.getByText('修改', { exact: true }).click();
+      await expect(page.getByText('修改资料')).toBeVisible({
+        timeout: 10_000,
+      });
+      // 编辑回填：三控件已有值（度/半球/分）
+      const lonGroup = page
+        .locator('.ant-form-item')
+        .filter({ hasText: /^经度/ })
+        .first();
+      await expect(lonGroup.getByPlaceholder('度')).toHaveValue('112');
+      await expect(lonGroup.getByPlaceholder('分')).toHaveValue('33');
+      // 地图选点入口（mapKey 已由 /list 下发）
+      await page.getByRole('button', { name: /选择地点/ }).click();
+      await expect(page.getByText('选择地点')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByPlaceholder(/搜索地点/)).toBeVisible();
+      await page.getByRole('button', { name: '取消' }).last().click();
+      // 改名提交
+      await page.getByPlaceholder('请输入资料名称').fill(tmpDocRenamed);
+      await page.getByRole('button', { name: /确\s*定/ }).click();
+      await expect(page.getByText('修改成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByRole('cell', { name: tmpDocRenamed })).toBeVisible(
+        { timeout: 10_000 },
+      );
+    });
+
+    // ------------------------------------------------------------------
+    // 6. 资料夹重命名
+    // ------------------------------------------------------------------
+    test('资料夹：行内修改重命名', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      await folderRow.getByText('修改', { exact: true }).click();
+      await expect(
+        page.getByText(`重命名资料夹「${tmpFolderName}」`),
+      ).toBeVisible({ timeout: 10_000 });
+      await page.getByPlaceholder('输入资料夹名称').fill(tmpFolderRenamed);
+      await page.getByRole('button', { name: '保存', exact: true }).click();
+      await expect(page.getByText('重命名成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(
+        page.getByRole('cell', { name: tmpFolderRenamed }),
+      ).toBeVisible({ timeout: 10_000 });
+    });
+
+    // ------------------------------------------------------------------
+    // 7. 删除资料（数据清理）
+    // ------------------------------------------------------------------
+    test('资料：删除临时资料', async () => {
+      await gotoProfile();
+      const docRow = page.getByRole('row', { name: tmpDocRenamed }).first();
+      await expect(docRow).toBeVisible({ timeout: 10_000 });
+      await docRow.getByText('删除', { exact: true }).click();
+      await page.getByText('确认', { exact: true }).first().click();
+      await expect(page.getByText('删除成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(page.getByRole('cell', { name: tmpDocRenamed })).toHaveCount(
+        0,
+        { timeout: 10_000 },
+      );
+    });
+
+    // ------------------------------------------------------------------
+    // 8. 删除资料夹（级联，数据清理）
+    // ------------------------------------------------------------------
+    test('资料夹：删除临时资料夹（级联清理）', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderRenamed) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      await folderRow.getByText('删除', { exact: true }).click();
+      await page.getByText('确认', { exact: true }).first().click();
+      await expect(page.getByText('删除成功')).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(
+        page.getByRole('cell', { name: tmpFolderRenamed }),
+      ).toHaveCount(0, { timeout: 10_000 });
+    });
+  });

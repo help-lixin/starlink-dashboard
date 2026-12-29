@@ -195,10 +195,12 @@ export interface AstroProfileDocument {
   deletedAtMillis?: number | null;
 }
 
-/** /astro/profile/list 响应：活文件夹 + 活资料（不含墓碑） */
+/** /astro/profile/list 响应：活文件夹 + 活资料（不含墓碑）+ 地图选点 key */
 export interface AstroProfileList {
   folders: AstroProfileFolder[];
   documents: AstroProfileDocument[];
+  /** 腾讯位置服务 Web 端 key（application.yml: map.tencent.web-key；未配置时缺省） */
+  mapKey?: string;
 }
 
 /** 资料新增/编辑请求（add 不带 id；update 必带 id） */

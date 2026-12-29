@@ -28,6 +28,15 @@ export function handleTree<T extends Record<string, unknown>>(
       roots.push(node);
     }
   }
+  // 收尾：叶子不挂空 children 键。rc-table 判定叶子用 `record.children` 的
+  // truthy（BodyRow#hasNestChildren），空数组也渲染出可点展开图标且展开为空；
+  // 后端平铺行（如 /system/menu/list）常自带空 children:[]，拷贝时被一并带入。
+  for (const node of nodes.values()) {
+    const children = node[childrenKey];
+    if (Array.isArray(children) && children.length === 0) {
+      delete node[childrenKey];
+    }
+  }
   return roots as unknown as (T & { children?: T[] })[];
 }
 
