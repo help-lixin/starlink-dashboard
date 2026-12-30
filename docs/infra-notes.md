@@ -66,7 +66,18 @@
 - **8081 未对公网开放**（安全组），外部浏览器无法访问预发——如需人工验证可临时加安全组规则或 SSH 隧道 `ssh -L 18081:127.0.0.1:8081 ubuntu@120.53.234.50`；
 - 上线切换时 nginx 需补 `location = /index.html { add_header Cache-Control "no-cache"; }`（astro.hk.cn.conf 的 443/5000 server block 内）。
 
-## 8. 上线记录（2026-12-29 14:50）
+## 8. 后端 astro 服务部署要点（2026-12-30 首次实操）
+
+- 代码仓 `~/GitRepository/astro-parent`（main），服务器部署目录 `/opt/astro-parent`（属主 ubuntu，git remote 为 SSH，免 sudo pull）；
+- 运行方式：systemd `astro`（120.53.234.50 上 root 进程），jar=`/opt/astro-parent/astro-api/target/astro-api-0.1.0-SNAPSHOT.jar`，JDK=`/opt/jdk17.0.19`；
+- 构建命令（**必须 clean**，增量 package 不会重打内嵌 `BOOT-INF/lib/astro-visualization-*.jar`，曾致改动未生效）：
+  `JAVA_HOME=/opt/jdk17.0.19 PATH=/opt/jdk17.0.19/bin:$PATH mvn -pl astro-api -am clean package -Dmaven.test.skip=true`
+- 发布前备份：`cp -a <jar> ~/astro-jar-backups/<jar>.$(date +%Y%m%d-%H%M%S)`；
+- 重启：`sudo systemctl restart astro`（sudo 免密），`systemctl is-active astro` 验活；
+- 验证：直接 POST `http://120.53.234.50:5000/api/astro-service/astro/chart/svg` 取 SVG 断言几何；时区参数只认 `UTC+8` / `+08:00` / IANA（`UTC+8.00` 非法 400）；
+- 回滚：恢复备份 jar + restart，约 1 分钟。宫头线修复提交 `b0297e1`（2026-12-30）。
+
+## 9. 上线记录（2026-12-29 14:50）
 
 - 提交 `246fcc0` 构建，`sudo bash deploy.sh` 切换成功；
 - **备份：/usr/share/nginx/html-backup-20261229-145041**（旧 Vue 版，assets/ 结构，已校验）；
