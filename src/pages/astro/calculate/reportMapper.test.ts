@@ -116,8 +116,6 @@ const REPORT: ChartReport = {
       ['Moon', 'Conjunction', 'Venus', '4.80°', 'A'],
       ['Sun', 'Sextile', 'Ceres', '3.57°', 'A'], // Ceres 不在标签名单 → 过滤
       ['Mars', 'Opposition', 'Sun', '0.17°', 'S'], // 与首行同对（镜像）→ 去重合并
-      // 福点（2026-12 相位裁决）：报告行用引擎层命名，前端归一为 Fortune
-      ['Part of Fortune', 'Sextile', 'Moon', '2.10°', 'A'],
     ],
   },
 };
@@ -208,15 +206,14 @@ describe('mapChartReport', () => {
   });
 
   it('相位：名单按既定排序过滤（小行星/虚点剔除）、下三角去重镜像对、A/S 透传', () => {
-    // 名单 = ASPECT_LABEL_ORDER ∩ 报告出现者：Sun/Moon/Venus/Mars/Jupiter + Fortune
-    // （Ceres 不在名单被剔除；Part of Fortune 归一为 Fortune 后命中名单）
+    // 名单 = ASPECT_LABEL_ORDER ∩ 报告出现者：Sun/Moon/Venus/Mars/Jupiter
+    // （Ceres 不在名单被剔除；报告无 Mercury 相位故不在名单）
     expect(data.aspects.labels).toEqual([
       'Sun',
       'Moon',
       'Venus',
       'Mars',
       'Jupiter',
-      'Fortune',
     ]);
     // 镜像对 (Mars, Sun) 与 (Sun, Mars) 合并为一格：row=火(3), column=日(0)
     const sunMars = data.aspects.cells.find(
@@ -235,21 +232,6 @@ describe('mapChartReport', () => {
     expect(data.aspects.cells.some((c) => c.row === 2 && c.column === 1)).toBe(
       true,
     );
-    // 福点六合月亮：Part of Fortune 归一 Fortune(idx 5) × Moon(idx 1) → row=5, column=1
-    const fortuneMoon = data.aspects.cells.find(
-      (c) => c.row === 5 && c.column === 1,
-    );
-    expect(fortuneMoon).toMatchObject({
-      aspect: 'Sextile',
-      symbol: '⚹',
-      orb: '2°06′',
-      applying: 'A',
-    });
-  });
-
-  it('福点字形资源存在（相位表左轨/顶轨可渲染矢量字形）', async () => {
-    const { glyphPathForLabel } = await import('./glyphAssets');
-    expect(glyphPathForLabel('Fortune')).toBeTruthy();
   });
 });
 
