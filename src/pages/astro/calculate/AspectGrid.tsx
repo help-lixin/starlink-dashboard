@@ -203,9 +203,19 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // 运行时自适应解除等高（2026-12-31）：等高模式可给相位卡的高度不足以容纳
+  // 「行高下限 × 行数」时自动挂 --grow 解除等高（CSS :has 联动，见 index.css）。
+  // 判据只量两个与解除动作无关的稳定量——星盘 SVG 高（宽度驱动，不随左栏
+  // 布局变化）与信息卡高（内容静态）→ 无振荡回路。写死断点（1100px）在
+  // 1100~1375 宽带失效（等高可行边界实为 ~1375：星盘 SVG 须 ≥ ~546px 才能
+  // 在等高下放下 17 行 × 20px 表格），本方案对任意行数/信息卡高/缩放自适应。
+  // 等高可给高度 = svgH + 30(星盘卡内边距) − 14(两卡 gap) − infoH − 28(相位卡内边距)
+  const [grow, setGrow] = useState(false);
+
   // 容器宽高自适应（行高 = 可用高 ÷ 行数，须保证整表不溢出裁行）：
   // - useLayoutEffect 同步首测（首帧即正确尺寸，不闪溢出）；
-  // - ResizeObserver 跟踪容器尺寸变化（窗口缩放/星盘卡高度收敛都会传导到本容器）；
+  // - ResizeObserver 跟踪容器/星盘 SVG/信息卡尺寸变化（窗口缩放、列宽与
+  //   卡片高度收敛都会传导）；
   // - 每次渲染后次帧 rAF 复测兜底：数据到达/布局晚收敛时自愈，杜绝「量早了」
   //   用旧的大高度算行高、末行被卡片底边裁掉的竞态（2026-12）。
   // 依赖带 n：行数变化即重新挂观测。setState 同值时不触发重渲染，无死循环。
@@ -215,10 +225,26 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     const update = () => {
       setAvailW((w) => (el.clientWidth === w ? w : el.clientWidth));
       setAvailH((h) => (el.clientHeight === h ? h : el.clientHeight));
+      // grow 判据（相对查找，抗 SVG/信息卡元素重建）：svgH>0 排除未排盘空态。
+      // 注意 SVG 元素不是 HTMLElement（SVGElement→Element），不能 instanceof
+      // HTMLElement 判型，直接非空判断即可
+      const main = el.closest('.chart-main');
+      const svg = main?.querySelector('.chart-col-r .chart-wheel-box svg');
+      const info = el.closest('.chart-col-l')?.querySelector('.chart-card');
+      const svgH = svg ? svg.clientHeight : 0;
+      const infoH = info ? info.clientHeight : 0;
+      const next =
+        n > 0 && svgH > 0 && svgH - infoH - 12 < n * ROW_HEIGHT_MIN + 2;
+      setGrow((g) => (next === g ? g : next));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
+    const main = el.closest('.chart-main');
+    const svg = main?.querySelector('.chart-col-r .chart-wheel-box svg');
+    const info = el.closest('.chart-col-l')?.querySelector('.chart-card');
+    if (svg) observer.observe(svg);
+    if (info) observer.observe(info);
     return () => observer.disconnect();
   }, [n]);
   useEffect(() => {
@@ -237,15 +263,16 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     return Math.max(MIN_CELL, Math.min(MAX_CELL, computed));
   }, [n, availW]);
   // 行高 = 可用高 ÷ 行数（钳 20~40）：与右侧星盘卡底部贴合（2026-12）；
-  // 小视口解除等高 → 固定下限行高（卡片按内容长高，见 smallViewport 注释）
+  // 小视口/自适应 --grow 解除等高 → 固定下限行高（卡片按内容长高，
+  // 内容驱动的高度会与 ResizeObserver 形成自反馈振荡）
   const rowHeight = useMemo(() => {
     if (!n || availH <= 0) return ROW_HEIGHT_DEFAULT;
-    if (smallViewport) return ROW_HEIGHT_MIN;
+    if (smallViewport || grow) return ROW_HEIGHT_MIN;
     return Math.max(
       ROW_HEIGHT_MIN,
       Math.min(ROW_HEIGHT_MAX, Math.floor(availH / n)),
     );
-  }, [n, availH, smallViewport]);
+  }, [n, availH, smallViewport, grow]);
   const compact = cellWidth < 34;
   // 格宽不足以单行放下度数（如 0°10' A）→ 只画符号（镜像 app 横屏口径）
   const showOrb = cellWidth >= ORB_CELL_MIN;
@@ -331,7 +358,11 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   }
 
   return (
-    <div ref={containerRef} className="chart-aspect-fit" data-pw="aspect-grid">
+    <div
+      ref={containerRef}
+      className={`chart-aspect-fit${grow ? ' chart-aspect-fit--grow' : ''}`}
+      data-pw="aspect-grid"
+    >
       <div
         className="chart-aspect-table"
         style={{

@@ -190,6 +190,24 @@
     padding: 14px 16px;
   }
 }
+
+/* ---------- 运行时自适应解除等高（2026-12-31 二轮修复） ---------- */
+/* 全视口扫描实证：等高可行边界 ~1375px（星盘 SVG 须 ≥ ~546 才能在等高下
+   放下 17 行 × 20px 表格），1100px 写死断点在 1100~1375 宽带留下死区——
+   媒体查询已按大屏等高处理、等高高度却不够 → 表格溢出 → 首行被裁（顶带
+   白条）。改为 AspectGrid 运行时量测（判据：星盘 SVG 高/信息卡高，与解除
+   动作解耦、无振荡回路），不足时挂 --grow 自动解除等高。对任意行数/信息卡
+   高/缩放组合自适应，断点永不再破。<1100 媒体查询保留为 CSS 层首帧基线 */
+.chart-main:has(.chart-aspect-fit--grow) {
+  align-items: start;
+}
+.chart-main:has(.chart-aspect-fit--grow) .chart-aspect-card {
+  flex: none;
+}
+.chart-aspect-fit--grow {
+  position: static;
+  padding: 14px 16px;
+}
 .chart-aspect-table {
   display: grid;
   gap: 0;
