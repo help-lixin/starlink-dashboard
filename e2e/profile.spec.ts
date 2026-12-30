@@ -164,36 +164,33 @@ test.describe
     });
 
     // ------------------------------------------------------------------
-    // 2.5 出生时间：公历/农历切换换算（不落库）
+    // 2.5 出生时间：公历/农历面板切换换算（不落库）
     // ------------------------------------------------------------------
-    test('出生时间：农历换算公历（农历2024正月初一→2024-02-10）', async () => {
+    test('出生时间：农历面板换算公历（农历2024正月初一→2024-02-10）', async () => {
       await gotoProfile();
       await page.getByRole('button', { name: 'plus 新增资料' }).click();
       await expect(
         page.locator('.ant-modal-title').filter({ hasText: '新增资料' }),
       ).toBeVisible({ timeout: 10_000 });
       const modal = page.locator('.ant-modal-container');
-      // 切到农历
-      await modal.getByText('农历', { exact: true }).click();
-      const birthGroup = modal
-        .locator('.ant-form-item')
-        .filter({ hasText: '出生时间' })
-        .first();
-      const lunarSelects = birthGroup.locator('.ant-select');
-      // 年：输入过滤 → 2024 → Enter 选中（showSearch 过滤，选项在虚拟滚动区外时点不到）
-      await lunarSelects.nth(0).click();
+      // 打开面板 → 头部切农历（同一 DatePicker，UI 与公历一致）
+      await modal.getByPlaceholder('请选择日期').click();
+      await page.getByText('农历', { exact: true }).click();
+      const panel = page.locator('.birth-lunar-panel');
+      await expect(panel).toBeVisible({ timeout: 10_000 });
+      const selects = panel.locator('.ant-select');
+      // 年 → 2024（键入过滤 + Enter）
+      await selects.nth(0).click();
       await page.keyboard.type('2024');
       await page.keyboard.press('Enter');
-      // 月：键入 '1月' 过滤（精确 label 前缀，10月/11月/12月 不匹配）→ Enter
-      await lunarSelects.nth(1).click();
+      // 月 → 1月
+      await selects.nth(1).click();
       await page.keyboard.type('1月');
       await page.keyboard.press('Enter');
-      // 日：键入 '1日' 过滤（21日 等不匹配）→ Enter
-      await lunarSelects.nth(2).click();
-      await page.keyboard.type('1日');
-      await page.keyboard.press('Enter');
-      // 切回公历：DatePicker 显示换算结果（2024 农历正月初一 = 公历 2024-02-10）
-      await modal.getByText('公历', { exact: true }).click();
+      // 日格「初一」（农历 y-m-d 定位）
+      await panel.locator('[data-birth-day="2024-1-1"]').click();
+      // 确定 → 关面板 → 断言换算结果（2024 农历正月初一 = 公历 2024-02-10）
+      await panel.getByRole('button', { name: '确定' }).click();
       await expect(modal.getByPlaceholder('请选择日期')).toHaveValue(
         '2024-02-10 00:00',
         { timeout: 10_000 },

@@ -44,7 +44,6 @@ import { Access, useAccess } from '@umijs/max';
 import {
   Button,
   Col,
-  DatePicker,
   Divider,
   Form,
   Input,
@@ -54,7 +53,6 @@ import {
   Popconfirm,
   Radio,
   Row,
-  Segmented,
   Select,
   Space,
   Switch,
@@ -76,7 +74,7 @@ import type {
   AstroProfileFolder,
 } from '@/services/typings';
 
-import LunarDatePicker from './LunarDatePicker';
+import BirthDatePicker from './BirthDatePicker';
 import MapPicker, { type MapPickResult } from './MapPicker';
 
 // ---------------------------------------------------------------------------
@@ -340,9 +338,6 @@ const AstroProfilePage: React.FC = () => {
 
   // -- 新增 / 修改资料 -------------------------------------------------------
 
-  /** 出生时间历法切换（公历/农历，对齐 app 端双轨滚轮）；打开弹窗时回公历 */
-  const [calendarType, setCalendarType] = useState<'solar' | 'lunar'>('solar');
-
   const handleAddDoc = useCallback(
     (folder?: FolderRow) => {
       form.resetFields();
@@ -356,7 +351,6 @@ const AstroProfilePage: React.FC = () => {
         lonHemi: 'E',
         latHemi: 'N',
       });
-      setCalendarType('solar');
       setEditingDoc(null);
       setTitle('新增资料');
       setDocOpen(true);
@@ -384,7 +378,6 @@ const AstroProfilePage: React.FC = () => {
         latMin: lat?.min,
         folderId: row.folderId ?? '',
       });
-      setCalendarType('solar');
       setEditingDoc(row);
       setTitle('修改资料');
       setDocOpen(true);
@@ -859,31 +852,13 @@ const AstroProfilePage: React.FC = () => {
               }))}
             />
           </Form.Item>
-          <Form.Item label="出生时间" required style={{ marginBottom: 0 }}>
-            {/* 公历/农历切换（对齐 app 端双轨滚轮）：农历三下拉换算公历写回 birth */}
-            <Segmented
-              style={{ marginBottom: 8 }}
-              value={calendarType}
-              onChange={(type) => setCalendarType(type as 'solar' | 'lunar')}
-              options={[
-                { label: '公历', value: 'solar' },
-                { label: '农历', value: 'lunar' },
-              ]}
-            />
-            <Form.Item
-              name="birth"
-              rules={[{ required: true, message: '请选择出生时间' }]}
-              style={{ marginBottom: 8 }}
-            >
-              {calendarType === 'lunar' ? (
-                <LunarDatePicker />
-              ) : (
-                <DatePicker
-                  showTime={{ format: 'HH:mm' }}
-                  format="YYYY-MM-DD HH:mm"
-                />
-              )}
-            </Form.Item>
+          <Form.Item
+            name="birth"
+            label="出生时间"
+            rules={[{ required: true, message: '请选择出生时间' }]}
+          >
+            {/* 双历法：同一 DatePicker（面板头部切换公历/农历，UI 完全一致） */}
+            <BirthDatePicker />
           </Form.Item>
           <Form.Item
             name="gmtLabel"

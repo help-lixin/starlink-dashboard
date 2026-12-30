@@ -138,8 +138,8 @@ test.describe
       await page
         .getByPlaceholder('请输入用户密码', { exact: true })
         .fill('E2eTest123');
-      await page.getByPlaceholder('请输入手机号码').fill('13800000000');
-      await page.getByPlaceholder('请输入邮箱').fill('e2e@test.local');
+      await page.getByPlaceholder('请输入手机号码').fill(`138${stamp}`);
+      await page.getByPlaceholder('请输入邮箱').fill(`e2e-${stamp}@test.local`);
       await page.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('新增成功')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByRole('cell', { name: tmpUserName })).toBeVisible({
