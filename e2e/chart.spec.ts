@@ -61,7 +61,7 @@ test.describe
       const aspectGrid = page.locator('[data-pw="aspect-grid"]');
       await expect(aspectGrid).toBeVisible();
       await expect(
-        aspectGrid.locator('.aspect-label-glyph').first(),
+        aspectGrid.locator('.chart-aspect-label-glyph').first(),
       ).toBeVisible();
       expect(
         await aspectGrid.locator('[data-aspect-cell]').count(),
@@ -121,10 +121,12 @@ test.describe
       ).toBeVisible({ timeout: 30_000 });
       const grid = page.locator('[data-pw="aspect-grid"]');
       // 标签元素全部是 svg 字形（非文本 span）
-      const labels = grid.locator('.aspect-label');
+      const labels = grid.locator('.chart-aspect-label');
       const total = await labels.count();
       expect(total).toBeGreaterThan(20);
-      const textLabels = await labels.locator('.aspect-label-text').count();
+      const textLabels = await labels
+        .locator('.chart-aspect-label-text')
+        .count();
       // 允许 ASC/MC 字形资源缺失时回退文本（AC/MC 资源在库，通常为 0）
       expect(textLabels).toBeLessThanOrEqual(2);
     });

@@ -12,7 +12,7 @@
  * - 格宽随容器宽度自适应（(可用宽−左轨)/(n−1)，钳制 24~42px）+
  *   ResizeObserver 重排，任何宽度下整表恰好铺满、无横向滚动。
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLYPH_VIEWBOX, glyphPathForLabel } from './glyphAssets';
 import type { AspectGrid as AspectGridData, AspectMark } from './reportMapper';
 
@@ -20,9 +20,11 @@ import type { AspectGrid as AspectGridData, AspectMark } from './reportMapper';
 const ROW_HEIGHT = 30;
 /** 左轨宽度 */
 const RAIL_WIDTH = 26;
-/** 格宽钳制区间 */
-const MIN_CELL = 24;
+/** 格宽钳制区间（下限低于 24 时省略度数只画符号，镜像 app 横屏 showOrb=false） */
+const MIN_CELL = 16;
 const MAX_CELL = 42;
+/** 度数显示的格宽阈值 */
+const ORB_CELL_MIN = 24;
 /** 相位符绘制区高（格顶部） */
 const SYMBOL_AREA_H = 18;
 /** 符号缩放基准（app painter 以格宽为基准；此处以定稿格 30 为基准） */
@@ -149,21 +151,21 @@ function aspectSymbolSvg(
 
 /** 标签 → SVG 字形（未命中回退文本） */
 function LabelGlyph({ english }: { english: string }) {
-  const path = glyphPathForLabel(english);
-  if (path) {
+  const inner = glyphPathForLabel(english);
+  if (inner) {
     return (
       <svg
-        className="aspect-label-glyph"
+        className="chart-aspect-label-glyph"
         viewBox={GLYPH_VIEWBOX}
         aria-hidden
         data-aspect-label={english}
-      >
-        <path d={path} />
-      </svg>
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: 资源为仓库内置常量（glyphAssets.ts，app assets/glyphs 清洗版，无用户可控输入），渲染其内部 <path>/<g> 标记
+        dangerouslySetInnerHTML={{ __html: inner }}
+      />
     );
   }
   return (
-    <span className="aspect-label-text" data-aspect-label={english}>
+    <span className="chart-aspect-label-text" data-aspect-label={english}>
       {english}
     </span>
   );
@@ -173,8 +175,9 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [avail, setAvail] = useState(0);
 
-  // 容器宽度自适应（含窗口/布局变化）
-  useEffect(() => {
+  // 容器宽度自适应：useLayoutEffect 同步测量（首帧即正确格宽，不闪溢出），
+  // ResizeObserver 跟踪窗口/布局变化。
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
     const update = () => setAvail(el.clientWidth);
@@ -191,6 +194,8 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     return Math.max(MIN_CELL, Math.min(MAX_CELL, computed));
   }, [n, avail]);
   const compact = cellWidth < 34;
+  // 格宽不足以单行放下度数（如 0°10' A）→ 只画符号（镜像 app 横屏口径）
+  const showOrb = cellWidth >= ORB_CELL_MIN;
 
   const cellByKey = useMemo(() => {
     const map = new Map<string, AspectMark>();
@@ -202,7 +207,7 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
 
   if (!n) {
     return (
-      <div ref={containerRef} className="aspect-empty">
+      <div ref={containerRef} className="chart-aspect-empty">
         暂无相位数据
       </div>
     );
@@ -213,7 +218,7 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     // 左轨：自第二行起（首行符号在顶部阶梯位）
     if (i >= 1) {
       cells.push(
-        <div key={`rail-${i}`} className="aspect-label">
+        <div key={`rail-${i}`} className="chart-aspect-label">
           <LabelGlyph english={grid.labels[i] as string} />
         </div>,
       );
@@ -224,7 +229,7 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
       if (j === i + 1 && i < n - 1) {
         // 顶部阶梯符号
         cells.push(
-          <div key={`top-${i}-${j}`} className="aspect-label">
+          <div key={`top-${i}-${j}`} className="chart-aspect-label">
             <LabelGlyph english={grid.labels[i] as string} />
           </div>,
         );
@@ -233,33 +238,40 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
         cells.push(
           <div
             key={`cell-${i}-${j}`}
-            className={`aspect-cell${compact ? ' aspect-cell-sm' : ''}`}
+            className={`chart-aspect-cell${compact ? ' chart-aspect-cell-sm' : ''}`}
             data-aspect-cell={mark ? '1' : undefined}
           >
             {mark ? (
               <>
                 {aspectSymbolSvg(mark.symbol, mark.color, cellWidth)}
-                <span className="aspect-orb" style={{ color: mark.color }}>
-                  {mark.orb}
-                  {mark.applying ? ` ${mark.applying}` : ''}
-                </span>
+                {showOrb ? (
+                  <span
+                    className="chart-aspect-orb"
+                    style={{ color: mark.color }}
+                  >
+                    {mark.orb}
+                    {mark.applying ? ` ${mark.applying}` : ''}
+                  </span>
+                ) : null}
               </>
             ) : null}
           </div>,
         );
       } else {
-        cells.push(<div key={`blank-${i}-${j}`} className="aspect-blank" />);
+        cells.push(
+          <div key={`blank-${i}-${j}`} className="chart-aspect-blank" />,
+        );
       }
     }
   }
 
   return (
-    <div ref={containerRef} className="aspect-fit" data-pw="aspect-grid">
+    <div ref={containerRef} className="chart-aspect-fit" data-pw="aspect-grid">
       <div
-        className="aspect-grid-table"
+        className="chart-aspect-table"
         style={{
           gridTemplateColumns: `${RAIL_WIDTH}px repeat(${n - 1}, ${cellWidth}px)`,
-          gridAutoRows: ROW_HEIGHT,
+          gridAutoRows: `${ROW_HEIGHT}px`,
         }}
       >
         {cells}
