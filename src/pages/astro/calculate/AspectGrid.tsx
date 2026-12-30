@@ -1,0 +1,271 @@
+/**
+ * 相位表（本命盘下三角阶梯网格，全 SVG）。
+ *
+ * 移植 app 端 AspectTriangleView 口径：
+ * - 左轨（自第二行起）+ 顶部阶梯（首行符号在最左上格位）；单元格只画
+ *   column <= row 的下半三角；
+ * - 标签 = app assets/glyphs 同源矢量字形（glyphAssets.ts，纯灰染色）；
+ * - 相位符 = app aspectPath 同款几何矢量（合相圆环+右上斜尾 / 对分对角
+ *   双圆+粗连杆 / 刑正方形 / 拱三角 / 六合六向射线），线宽 max(1.2, 格宽×0.065)，
+ *   颜色按相位族（合橙/拱绿/刑红/冲红/六合蓝/次要灰）；
+ * - 格内相位符下方容许度（`5°04′`）+ 入相 A / 离相 S 后缀；
+ * - 格宽随容器宽度自适应（(可用宽−左轨)/(n−1)，钳制 24~42px）+
+ *   ResizeObserver 重排，任何宽度下整表恰好铺满、无横向滚动。
+ */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GLYPH_VIEWBOX, glyphPathForLabel } from './glyphAssets';
+import type { AspectGrid as AspectGridData, AspectMark } from './reportMapper';
+
+/** 行高（原型定稿 30px；标签轨随列数自适应） */
+const ROW_HEIGHT = 30;
+/** 左轨宽度 */
+const RAIL_WIDTH = 26;
+/** 格宽钳制区间 */
+const MIN_CELL = 24;
+const MAX_CELL = 42;
+/** 相位符绘制区高（格顶部） */
+const SYMBOL_AREA_H = 18;
+/** 符号缩放基准（app painter 以格宽为基准；此处以定稿格 30 为基准） */
+const SYMBOL_BASE = 30;
+
+/** 45° 方向单位向量（指向右上），与 app painter 同值（Math.SQRT1_2） */
+const DX_E = Math.SQRT1_2;
+const DY_E = -Math.SQRT1_2;
+
+/** 相位符 → 几何 SVG（移植 app aspectPath；cw 为当前格宽，S 为缩放基准） */
+function aspectSymbolSvg(
+  symbol: string,
+  color: string,
+  cw: number,
+): React.ReactNode {
+  const cx = cw / 2;
+  const cy = SYMBOL_AREA_H / 2;
+  const stroke = Math.max(1.1, SYMBOL_BASE * 0.065);
+  const round = (v: number) => Number(v.toFixed(2));
+  let el: React.ReactNode;
+  switch (symbol) {
+    case '☌': {
+      // 合相：圆环 + 右上斜尾
+      const r = SYMBOL_BASE * 0.17;
+      el = (
+        <>
+          <circle cx={round(cx)} cy={round(cy)} r={round(r)} />
+          <line
+            x1={round(cx + DX_E * r)}
+            y1={round(cy + DY_E * r)}
+            x2={round(cx + DX_E * (r + SYMBOL_BASE * 0.16))}
+            y2={round(cy + DY_E * (r + SYMBOL_BASE * 0.16))}
+          />
+        </>
+      );
+      break;
+    }
+    case '☍': {
+      // 对分相：沿对角线的双圆环 + 粗连杆
+      const r = SYMBOL_BASE * 0.11;
+      const off = SYMBOL_BASE * 0.16 * DX_E;
+      el = (
+        <>
+          <circle cx={round(cx - off)} cy={round(cy + off)} r={round(r)} />
+          <circle cx={round(cx + off)} cy={round(cy - off)} r={round(r)} />
+          <line
+            x1={round(cx - off + DX_E * r)}
+            y1={round(cy + off + DY_E * r)}
+            x2={round(cx + off - DX_E * r)}
+            y2={round(cy - off + DY_E * r)}
+          />
+        </>
+      );
+      break;
+    }
+    case '□': {
+      // 刑相：正方形
+      const h = SYMBOL_BASE * 0.2;
+      el = (
+        <rect
+          x={round(cx - h)}
+          y={round(cy - h)}
+          width={round(h * 2)}
+          height={round(h * 2)}
+        />
+      );
+      break;
+    }
+    case '△': {
+      // 拱相：等边三角形（顶点朝上）
+      const side = SYMBOL_BASE * 0.52;
+      const halfH = side * 0.433;
+      el = (
+        <path
+          d={`M ${round(cx)} ${round(cy - halfH)} L ${round(cx - side / 2)} ${round(cy + halfH)} L ${round(cx + side / 2)} ${round(cy + halfH)} Z`}
+        />
+      );
+      break;
+    }
+    case '⚹': {
+      // 六合：六向射线
+      const r = SYMBOL_BASE * 0.21;
+      const rays: React.ReactNode[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        const angle = Math.PI / 2 + (i * Math.PI) / 3;
+        rays.push(
+          <line
+            key={i}
+            x1={round(cx)}
+            y1={round(cy)}
+            x2={round(cx + r * Math.cos(angle))}
+            y2={round(cy - r * Math.sin(angle))}
+          />,
+        );
+      }
+      el = <g>{rays}</g>;
+      break;
+    }
+    default:
+      // 未知相位回退字符渲染（与 app 端一致）
+      return (
+        <span style={{ fontSize: 13, color, lineHeight: `${SYMBOL_AREA_H}px` }}>
+          {symbol}
+        </span>
+      );
+  }
+  return (
+    <svg
+      className="aspect-sym-svg"
+      width={cw}
+      height={SYMBOL_AREA_H}
+      viewBox={`0 0 ${round(cw)} ${SYMBOL_AREA_H}`}
+      fill="none"
+      stroke={color}
+      strokeWidth={round(stroke)}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {el}
+    </svg>
+  );
+}
+
+/** 标签 → SVG 字形（未命中回退文本） */
+function LabelGlyph({ english }: { english: string }) {
+  const path = glyphPathForLabel(english);
+  if (path) {
+    return (
+      <svg
+        className="aspect-label-glyph"
+        viewBox={GLYPH_VIEWBOX}
+        aria-hidden
+        data-aspect-label={english}
+      >
+        <path d={path} />
+      </svg>
+    );
+  }
+  return (
+    <span className="aspect-label-text" data-aspect-label={english}>
+      {english}
+    </span>
+  );
+}
+
+const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [avail, setAvail] = useState(0);
+
+  // 容器宽度自适应（含窗口/布局变化）
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const update = () => setAvail(el.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const n = grid.labels.length;
+  const cellWidth = useMemo(() => {
+    if (!n || avail <= 0) return MAX_CELL;
+    const computed = Math.floor((avail - RAIL_WIDTH) / Math.max(1, n - 1));
+    return Math.max(MIN_CELL, Math.min(MAX_CELL, computed));
+  }, [n, avail]);
+  const compact = cellWidth < 34;
+
+  const cellByKey = useMemo(() => {
+    const map = new Map<string, AspectMark>();
+    for (const mark of grid.cells) {
+      map.set(`${mark.row}:${mark.column}`, mark);
+    }
+    return map;
+  }, [grid.cells]);
+
+  if (!n) {
+    return (
+      <div ref={containerRef} className="aspect-empty">
+        暂无相位数据
+      </div>
+    );
+  }
+
+  const cells: React.ReactNode[] = [];
+  for (let i = 0; i < n; i += 1) {
+    // 左轨：自第二行起（首行符号在顶部阶梯位）
+    if (i >= 1) {
+      cells.push(
+        <div key={`rail-${i}`} className="aspect-label">
+          <LabelGlyph english={grid.labels[i] as string} />
+        </div>,
+      );
+    } else {
+      cells.push(<div key={`rail-${i}`} />);
+    }
+    for (let j = 1; j <= n - 1; j += 1) {
+      if (j === i + 1 && i < n - 1) {
+        // 顶部阶梯符号
+        cells.push(
+          <div key={`top-${i}-${j}`} className="aspect-label">
+            <LabelGlyph english={grid.labels[i] as string} />
+          </div>,
+        );
+      } else if (j <= i) {
+        const mark = cellByKey.get(`${i}:${j - 1}`);
+        cells.push(
+          <div
+            key={`cell-${i}-${j}`}
+            className={`aspect-cell${compact ? ' aspect-cell-sm' : ''}`}
+            data-aspect-cell={mark ? '1' : undefined}
+          >
+            {mark ? (
+              <>
+                {aspectSymbolSvg(mark.symbol, mark.color, cellWidth)}
+                <span className="aspect-orb" style={{ color: mark.color }}>
+                  {mark.orb}
+                  {mark.applying ? ` ${mark.applying}` : ''}
+                </span>
+              </>
+            ) : null}
+          </div>,
+        );
+      } else {
+        cells.push(<div key={`blank-${i}-${j}`} className="aspect-blank" />);
+      }
+    }
+  }
+
+  return (
+    <div ref={containerRef} className="aspect-fit" data-pw="aspect-grid">
+      <div
+        className="aspect-grid-table"
+        style={{
+          gridTemplateColumns: `${RAIL_WIDTH}px repeat(${n - 1}, ${cellWidth}px)`,
+          gridAutoRows: ROW_HEIGHT,
+        }}
+      >
+        {cells}
+      </div>
+    </div>
+  );
+};
+
+export default AspectGridView;

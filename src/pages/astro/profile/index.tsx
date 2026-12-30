@@ -59,7 +59,24 @@ import {
 } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useRef, useState } from 'react';
-
+import BirthDatePicker from '@/components/astro/BirthDatePicker';
+import {
+  decimalToParts,
+  formatCoordinate,
+  LAT_PATTERN,
+  LON_PATTERN,
+  parseCoordinate,
+} from '@/components/astro/geo';
+import {
+  DEFAULT_GMT_MINUTES,
+  formatGmtLabel,
+  GMT_OPTIONS,
+  HEMI_LAT_OPTIONS,
+  HEMI_LON_OPTIONS,
+  parseGmtLabel,
+  shiftGmt,
+} from '@/components/astro/gmt';
+import MapPicker, { type MapPickResult } from '@/components/astro/MapPicker';
 import { ASTRO_GENDER_DICTS, PERMS } from '@/constants/dicts';
 import {
   addProfile,
@@ -73,58 +90,6 @@ import type {
   AstroProfileDocument,
   AstroProfileFolder,
 } from '@/services/typings';
-
-import BirthDatePicker from './BirthDatePicker';
-import MapPicker, { type MapPickResult } from './MapPicker';
-
-// ---------------------------------------------------------------------------
-// 时区目录与标签（镜像 app 端 GmtOffsetCatalog）
-// ---------------------------------------------------------------------------
-
-/** 全部真实世界标准偏移（分钟），−12:00 → +14:00 升序 */
-const GMT_OFFSET_MINUTES: number[] = [
-  -720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120,
-  -60, 0, 60, 120, 180, 210, 240, 300, 330, 345, 360, 390, 420, 480, 525, 540,
-  570, 600, 630, 660, 720, 765, 780, 840,
-];
-
-/** 默认偏移：与 app 新建资料默认标签 `UTC +8` 一致 */
-const DEFAULT_GMT_MINUTES = 480;
-
-/** `480` → `UTC +8`；`0` → `UTC 0`；`330` → `UTC +5:30` */
-function formatGmtLabel(minutes: number): string {
-  if (minutes === 0) return 'UTC 0';
-  const sign = minutes < 0 ? '-' : '+';
-  const magnitude = Math.abs(minutes);
-  const hours = Math.floor(magnitude / 60);
-  const mins = magnitude % 60;
-  if (mins === 0) return `UTC ${sign}${hours}`;
-  return `UTC ${sign}${hours}:${String(mins).padStart(2, '0')}`;
-}
-
-/** 解析 `UTC +8` / `UTC -5` / `UTC 0` / `UTC +5:30`；无法解析返回 null */
-function parseGmtLabel(text: string): number | null {
-  const match = /^UTC ?([+-]?\d{1,2})(?::(\d{2}))?$/.exec(text.trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const mins = match[2] ? Number(match[2]) : 0;
-  const sign = hours < 0 || text.trim().includes('-') ? -1 : 1;
-  return sign * (Math.abs(hours) * 60 + mins);
-}
-
-/** 加偏移并钳制在目录范围内（夏令时 ±1h 用，镜像 app shift） */
-function shiftGmt(minutes: number, delta: number): number {
-  const shifted = minutes + delta;
-  if (shifted < GMT_OFFSET_MINUTES[0]) return GMT_OFFSET_MINUTES[0];
-  const last = GMT_OFFSET_MINUTES[GMT_OFFSET_MINUTES.length - 1];
-  if (shifted > last) return last;
-  return shifted;
-}
-
-const GMT_OPTIONS = GMT_OFFSET_MINUTES.map((m) => {
-  const label = formatGmtLabel(m);
-  return { label, value: label };
-});
 
 // ---------------------------------------------------------------------------
 // 出生时间换算（墙钟按 UTC+8 解释，与 app 端存储语义一致）
@@ -169,56 +134,9 @@ function formatBirth(ms: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// 经纬度度分标签（镜像 app 端 GeoCoordinate）
+// 经纬度度分标签（镜像 app 端 GeoCoordinate；解析/格式化/回填报
+// `@/components/astro/geo` 共享模块，此处仅保留本页用到的别名）
 // ---------------------------------------------------------------------------
-
-const LON_PATTERN = /^(\d{1,3})°([EW])(\d{1,2})'$/;
-const LAT_PATTERN = /^(\d{1,3})°([NS])(\d{1,2})'$/;
-
-interface Coordinate {
-  deg: number;
-  h: string;
-  min: number;
-}
-
-/** 解析并校验：格式不符 / 分 >59 / 度超半球范围返回 null（半球字母宽容大写） */
-function parseCoordinate(
-  label: string,
-  pattern: RegExp,
-  maxDegrees: number,
-): Coordinate | null {
-  const match = pattern.exec(label.trim().toUpperCase());
-  if (!match) return null;
-  const deg = Number(match[1]);
-  const min = Number(match[3]);
-  if (min > 59 || deg > maxDegrees) return null;
-  return { deg, h: match[2], min };
-}
-
-/** 规范化输出：分两位补零（`112°e33'` → `112°E33'`） */
-function formatCoordinate(coordinate: Coordinate): string {
-  return `${coordinate.deg}°${coordinate.h}${String(coordinate.min).padStart(2, '0')}'`;
-}
-
-/** 十进制 → 度/半球/分（地图选点回填；分四舍五入 60 进位，镜像 app format） */
-function decimalToParts(
-  value: number,
-  maxDegrees: number,
-  positive: string,
-  negative: string,
-): Coordinate | null {
-  if (!Number.isFinite(value)) return null;
-  const hemisphere = value < 0 ? negative : positive;
-  const abs = Math.abs(value);
-  let deg = Math.floor(abs);
-  let min = Math.round((abs - deg) * 60);
-  if (min >= 60) {
-    deg += 1;
-    min = 0;
-  }
-  if (deg > maxDegrees) return null;
-  return { deg, h: hemisphere, min };
-}
 
 // ---------------------------------------------------------------------------
 // 树行模型（根目录行为纯前端合成，不落库）
@@ -282,15 +200,6 @@ function coordRules(
     },
   ];
 }
-
-const HEMI_LON_OPTIONS = [
-  { label: 'E', value: 'E' },
-  { label: 'W', value: 'W' },
-];
-const HEMI_LAT_OPTIONS = [
-  { label: 'N', value: 'N' },
-  { label: 'S', value: 'S' },
-];
 
 // ---------------------------------------------------------------------------
 // 页面

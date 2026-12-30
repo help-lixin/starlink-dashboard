@@ -1,0 +1,305 @@
+/**
+ * 排盘管理页样式（原型 docs/chart-prototype.html 定稿版式的 React 移植）。
+ * 全部类名带 chart- 前缀，避免与全局样式冲突。
+ */
+
+.chart-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- 卡片 ---------- */
+.chart-card {
+  background: #fff;
+  border: 1px solid #ececf0;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+  padding: 14px 16px;
+  position: relative;
+}
+.chart-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.chart-card-title .chart-pen {
+  color: #bf3b2b;
+  margin-right: 6px;
+  font-size: 13px;
+}
+
+/* ---------- 快速制图表单 ---------- */
+.chart-form-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chart-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chart-fld-label {
+  font-size: 12px;
+  color: #5f6a7d;
+}
+.chart-place-row {
+  display: flex;
+  gap: 4px;
+}
+.chart-tri {
+  display: flex;
+  gap: 4px;
+}
+.chart-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding-bottom: 1px;
+}
+.chart-btn-cast {
+  height: 30px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  background: #bf3b2b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.chart-btn-cast:hover {
+  background: #a93225;
+}
+.chart-btn-cast[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+.chart-btn-link {
+  height: 30px;
+  border: none;
+  background: none;
+  color: #bf3b2b;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+}
+.chart-btn-link:hover {
+  text-decoration: underline;
+}
+
+/* ---------- 主体两栏 ---------- */
+.chart-main {
+  display: grid;
+  grid-template-columns: 43fr 57fr;
+  gap: 14px;
+  align-items: start;
+}
+.chart-col-l {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.chart-col-r {
+  min-width: 0;
+}
+
+/* ---------- 制图人信息卡 ---------- */
+.chart-info-name {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.chart-info-row {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  color: #2a2f38;
+  padding: 3px 0;
+  align-items: baseline;
+}
+.chart-info-row .chart-ic {
+  width: 16px;
+  text-align: center;
+  color: #8a94a3;
+  flex: none;
+}
+.chart-info-row .chart-indent {
+  padding-left: 24px;
+  color: #5f6a7d;
+  font-size: 12.5px;
+}
+
+/* ---------- 星盘 ---------- */
+.chart-wheel-box {
+  width: 100%;
+}
+.chart-wheel-box svg {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+/* ---------- 相位表 ---------- */
+.chart-aspect-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #bf3b2b;
+  margin-bottom: 8px;
+}
+.chart-aspect-fit {
+  width: 100%;
+  overflow: hidden;
+}
+.chart-aspect-table {
+  display: grid;
+  gap: 0;
+}
+.chart-aspect-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1c1c1e;
+  overflow: visible;
+}
+.chart-aspect-label-glyph {
+  width: 12px;
+  height: 12px;
+  fill: #1c1c1e;
+}
+.chart-aspect-label-text {
+  font-size: 10px;
+  font-weight: 600;
+}
+.chart-aspect-cell {
+  border: 1px solid #d8dce2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  overflow: visible;
+}
+.chart-aspect-orb {
+  font-size: 9px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.chart-aspect-cell-sm .chart-aspect-orb {
+  font-size: 8px;
+}
+.chart-aspect-blank {
+  border: none;
+}
+.chart-aspect-empty {
+  color: #98a1b0;
+  font-size: 12px;
+  padding: 12px 0;
+  text-align: center;
+}
+
+/* ---------- 七页签 ---------- */
+.chart-tabs {
+  display: flex;
+  gap: 26px;
+  border-bottom: 1px solid #ececf0;
+  padding: 2px 2px 0;
+}
+.chart-tabs button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: #3a4150;
+  padding: 8px 2px 9px;
+  position: relative;
+}
+.chart-tabs button.chart-tab-on {
+  color: #bf3b2b;
+  font-weight: 600;
+}
+.chart-tabs button.chart-tab-on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: #bf3b2b;
+}
+.chart-tab-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #bf3b2b;
+  margin: 10px 0 8px;
+}
+.chart-tbl-scroll {
+  overflow-x: auto;
+}
+table.chart-astro {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+table.chart-astro th,
+table.chart-astro td {
+  border: 1px solid #e8eaee;
+  text-align: center;
+  padding: 5px 6px;
+  white-space: nowrap;
+  height: 30px;
+}
+table.chart-astro th {
+  background: #f7f8fa;
+  color: #4a5468;
+  font-weight: 600;
+  font-size: 12px;
+}
+table.chart-astro tbody tr:nth-child(even) {
+  background: #f6f7f9;
+}
+table.chart-astro .chart-grp-sep {
+  border-right-style: dashed;
+}
+table.chart-astro.chart-feature td {
+  text-align: left;
+  padding-left: 10px;
+  height: 36px;
+}
+
+/* ---------- 表格符号 ---------- */
+.chart-gl {
+  color: #8e8e93;
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", serif;
+  font-style: normal;
+}
+.chart-gl-s {
+  font-size: 14px;
+}
+.chart-gl-axis {
+  font-size: 11px;
+  font-weight: 600;
+}
+.chart-td-long {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  justify-content: center;
+}
+.chart-td-long .chart-d {
+  min-width: 16px;
+  text-align: right;
+}
+.chart-td-long .chart-m {
+  min-width: 16px;
+  text-align: left;
+}
+.chart-rx {
+  font-size: 10px;
+  color: #1c1c1e;
+}

@@ -331,17 +331,18 @@ test.describe
       });
     });
 
-    test('星盘管理菜单项点击 → 应用内 404 页（决策 B 预期行为）', async () => {
+    test('星盘管理菜单项点击 → 排盘管理页可达（2026-12 已实现）', async () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await page.getByText('星盘管理', { exact: true }).first().click();
       const astroLink = page.locator('a[href="/astro/calculate/index"]');
       if ((await astroLink.count()) > 0) {
         await astroLink.click();
         await expect(page).toHaveURL(/\/astro\/calculate\/index$/);
-        // 应用仍活着（404 页面渲染，非白屏崩溃）
-        await expect(
-          page.getByText('404', { exact: true }).first(),
-        ).toBeVisible({ timeout: 15_000 });
+        // 页面渲染（快速制图表单卡出现；星盘卡为空态文案）
+        await expect(page.locator('[data-pw="chart-page"]')).toBeVisible({
+          timeout: 15_000,
+        });
+        await expect(page.getByText('快速制图', { exact: true })).toBeVisible();
       }
     });
   });

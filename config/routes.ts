@@ -59,6 +59,11 @@ export default [
     component: './astro/profile',
   },
   {
+    path: '/astro/calculate/index',
+    name: 'astroCalculate',
+    component: './astro/calculate',
+  },
+  {
     path: '/',
     redirect: '/',
   },
