@@ -157,11 +157,38 @@
 
 /* ---------- 相位表 ---------- */
 /* 绝对定位贴合卡片内边距：内容不参与卡片固有高度（左栏不撑大 grid 行），
-   行高由右侧星盘卡高度决定 → 两卡底部恒对齐（2026-12 产品裁决） */
+   行高由右侧星盘卡高度决定 → 两卡底部恒对齐（2026-12 产品裁决）。
+   overflow-y:auto 兜底：正常时行高均分整表恰好放下（无滚动条）；
+   极端下限钳制仍不足时宁可可滚、绝不裁行。滚动条隐藏（scrollbar-width /
+   ::-webkit-scrollbar）：避免亚像素溢出触发的滚动条抖动 */
 .chart-aspect-fit {
   position: absolute;
   inset: 14px 16px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.chart-aspect-fit::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---------- 小视口（CSS 宽 <1100）：解除两卡等高跟随（2026-12 裁决） ---------- */
+/* 根因（用户屏幕 2000×916 @dpr2 → CSS 1000×458 实测复现）：两栏 stretch 等高
+   + 星盘 SVG 宽度驱动缩小（SVG 仅 ~339px）→ 相位卡只剩 158px，而表格 16 行 ×
+   行高下限 20px = 320px → 溢出 192px 被 hidden 裁掉末 6 行（AC/IC/Vertex）。
+   小视口解除等高：相位卡按表格内容长高（页面本就纵向滚动）；行高固定 20px
+   的配套逻辑在 AspectGrid.tsx（COMPACT_VIEWPORT_QUERY 断点必须与此严格一致） */
+@media (max-width: 1099px) {
+  .chart-main {
+    align-items: start;
+  }
+  .chart-aspect-card {
+    flex: none;
+  }
+  .chart-aspect-fit {
+    position: static;
+    padding: 14px 16px;
+  }
 }
 .chart-aspect-table {
   display: grid;

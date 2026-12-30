@@ -38,6 +38,14 @@ export const FIRDARIA_GROUPS = 4;
 export const PROFECTION_PER_COLUMN = 17;
 export const PROFECTION_GROUPS = 6;
 
+/** 报告相位行英文名 → 相位表标签键（ASPECT_LABEL_ORDER 口径）。
+ *  位置/引擎层命名与名单键不同源：福点=「Part of Fortune」→「Fortune」（2026-12
+ *  福点相位裁决：引擎已准入福点相位，此处归一使名单/字形/排序全部命中） */
+export function aspectLabelKey(english: string): string {
+  if (english === 'Part of Fortune') return 'Fortune';
+  return english;
+}
+
 // ---------------------------------------------------------------------------
 // 行模型
 // ---------------------------------------------------------------------------
@@ -361,18 +369,18 @@ function mapFixedStars(report: ChartReport): FixedStarRow[] {
 
 function mapAspects(report: ChartReport): AspectGrid {
   const rows = rowsOf(report.aspects);
-  // 标签：按既定顺序过滤出报告中实际出现的星体
+  // 标签：按既定顺序过滤出报告中实际出现的星体（Part of Fortune → Fortune 归一）
   const present = new Set<string>();
   for (const row of rows) {
-    present.add(cell(row, 0));
-    present.add(cell(row, 2));
+    present.add(aspectLabelKey(cell(row, 0)));
+    present.add(aspectLabelKey(cell(row, 2)));
   }
   const orderedNames = ASPECT_LABEL_ORDER.filter((name) => present.has(name));
   const index = new Map(orderedNames.map((name, i) => [name, i]));
   const cells: AspectMark[] = [];
   for (const row of rows) {
-    const first = index.get(cell(row, 0));
-    const second = index.get(cell(row, 2));
+    const first = index.get(aspectLabelKey(cell(row, 0)));
+    const second = index.get(aspectLabelKey(cell(row, 2)));
     if (first == null || second == null || first === second) continue;
     const hi = Math.max(first, second);
     const lo = Math.min(first, second);

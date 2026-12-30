@@ -27,6 +27,10 @@ const ROW_HEIGHT_DEFAULT = 30;
 /** 行高钳制区间（容器高 ÷ 行数动态均分；星盘 SVG 已限高 720px，此区间足够舒适） */
 const ROW_HEIGHT_MIN = 20;
 const ROW_HEIGHT_MAX = 44;
+/** 小视口断点（与 index.css 的 @media (max-width: 1099px) 严格一致）：
+ *  小视口两卡解除等高、相位卡按内容长高 → 行高固定 ROW_HEIGHT_MIN，
+ *  不再按容器高均分（防 ResizeObserver 自反馈振荡，见 AspectGridView 注释） */
+const COMPACT_VIEWPORT_QUERY = '(max-width: 1099px)';
 /** 左轨宽度 */
 const RAIL_WIDTH = 26;
 /** 格宽钳制区间（下限低于 24 时省略度数只画符号，镜像 app 横屏 showOrb=false） */
@@ -186,6 +190,19 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
 
   const n = grid.labels.length;
 
+  // 小视口（<1100，断点与 index.css @media 严格一致）：两卡解除等高、
+  // 相位卡按表格内容长高 → 行高固定 ROW_HEIGHT_MIN，不再按容器高均分
+  // （内容驱动的高度会与 ResizeObserver 形成自反馈振荡，2026-12）
+  const [smallViewport, setSmallViewport] = useState(
+    () => window.matchMedia(COMPACT_VIEWPORT_QUERY).matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(COMPACT_VIEWPORT_QUERY);
+    const onChange = (e: MediaQueryListEvent) => setSmallViewport(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   // 容器宽高自适应（行高 = 可用高 ÷ 行数，须保证整表不溢出裁行）：
   // - useLayoutEffect 同步首测（首帧即正确尺寸，不闪溢出）；
   // - ResizeObserver 跟踪容器尺寸变化（窗口缩放/星盘卡高度收敛都会传导到本容器）；
@@ -219,14 +236,16 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
     const computed = Math.floor((availW - RAIL_WIDTH) / Math.max(1, n - 1));
     return Math.max(MIN_CELL, Math.min(MAX_CELL, computed));
   }, [n, availW]);
-  // 行高 = 可用高 ÷ 行数（钳 20~40）：与右侧星盘卡底部贴合（2026-12）
+  // 行高 = 可用高 ÷ 行数（钳 20~40）：与右侧星盘卡底部贴合（2026-12）；
+  // 小视口解除等高 → 固定下限行高（卡片按内容长高，见 smallViewport 注释）
   const rowHeight = useMemo(() => {
     if (!n || availH <= 0) return ROW_HEIGHT_DEFAULT;
+    if (smallViewport) return ROW_HEIGHT_MIN;
     return Math.max(
       ROW_HEIGHT_MIN,
       Math.min(ROW_HEIGHT_MAX, Math.floor(availH / n)),
     );
-  }, [n, availH]);
+  }, [n, availH, smallViewport]);
   const compact = cellWidth < 34;
   // 格宽不足以单行放下度数（如 0°10' A）→ 只画符号（镜像 app 横屏口径）
   const showOrb = cellWidth >= ORB_CELL_MIN;
