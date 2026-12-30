@@ -77,6 +77,13 @@
 - 验证：直接 POST `http://120.53.234.50:5000/api/astro-service/astro/chart/svg` 取 SVG 断言几何；时区参数只认 `UTC+8` / `+08:00` / IANA（`UTC+8.00` 非法 400）；
 - 回滚：恢复备份 jar + restart，约 1 分钟。宫头线修复提交 `b0297e1`（2026-12-30）；黄道带守护星移除+标签外推/滑移提交 `52d2dbd`（2026-12-30 同日二发，jar 备份 `…20261230-214107`，线上断言：守护星 0 颗/24 标签 @0.956R/最小间距 10.4°/宫头线 609.7 护栏不变）；整宫制统一四分制布局（符号回宫头线、0°/00′ ±5.2 包裹）提交 `393bad2`（2026-12-30 三发，jar 备份 `…20261230-220714`，线上整宫制断言 12 符号压线/24 标签包裹 PASS）。
 
+## 10. 发版记录（2026-12-31：相位表福点 + 小视口解除等高）
+
+- 后端 astro-parent `d2d91d4`：`ModernAspectEngine.isValidObject` 准入 `Part of Fortune`（ARABIC_PART，镜像轮盘口径）+ `ModernAspectEngineTest` 3 用例。服务器 `git pull` → 备份 jar `astro-api-0.1.0-SNAPSHOT.jar.20261231-004848`（`~/astro-jar-backups/`）→ `-pl astro-api -am clean package` → `systemctl restart astro` active；
+- 前端 dashboard `58aa12f`：`aspectLabelKey` 归一（`Part of Fortune`→`Fortune`，仅此一条，莉莉丝不修）+ 相位标签 SVG 字形防线断言 + 小视口（CSS 宽<1100）解除相位卡等高跟随（`@media` + `AspectGrid` 同断点固定行高 20px 防振荡）+ `.chart-aspect-fit` overflow-y:auto 兜底。**纯 git 流**：服务器 `/opt/starlink-dashboard` `git pull` → `npm ci`（lockfile 有变更）→ `npm run build` → `deploy.sh` 切换；dist 备份回滚点 `/usr/share/nginx/html-backup-20261231-005048`；
+- 线上断言 PASS：`/report/generate` 相位行 69→77（福点 8 行：Sun/Jupiter/Uranus/Neptune/Chiron 六合/三分等）；三档视口探测（e2e-out/probe-final.mjs）：1000×458@dpr2（用户屏幕）相位卡按内容长高 398px、17 行整表无裁切（AC/MC/Vertex 可见）、32 标签槽全 SVG 字形（glyphTexts=0）、Fortune 命中 fortune 字形；1600×733 与 2000×916 等高底对齐保持、零溢出（overflow -1.5/-11）；
+- 备注：mcp 并行会话（astro-mcp P0~P3）已于本轮发版前收尾推送，本地与 origin/main 同步，后端走正常 git 流无阻塞。
+
 ## 9. 上线记录（2026-12-29 14:50）
 
 - 提交 `246fcc0` 构建，`sudo bash deploy.sh` 切换成功；
