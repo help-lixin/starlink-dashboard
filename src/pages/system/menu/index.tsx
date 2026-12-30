@@ -237,7 +237,8 @@ export default function MenuPage() {
           };
         }}
         pagination={false}
-        search={{ labelWidth: 'auto' }}
+        // 查询条件默认全部展开（产品要求 2026-12，右上角仍可收起）
+        search={{ labelWidth: 'auto', defaultCollapsed: false }}
         toolBarRender={() => [
           <Access key="add" accessible={access.hasPerm(PERMS.menu.add)}>
             <Button

@@ -344,7 +344,8 @@ const MapPicker: React.FC<MapPickerProps> = ({
             <div
               style={{
                 position: 'absolute',
-                zIndex: 10,
+                // 高于腾讯 GL 注入的版权角标层（实测 z-index:1000），防止点击被吞
+                zIndex: 1100,
                 left: 0,
                 right: 0,
                 top: '100%',
@@ -382,7 +383,10 @@ const MapPicker: React.FC<MapPickerProps> = ({
           )}
         </div>
 
-        {/* 地图白卡（GL 渲染区 + 中心大头针 + 气泡） */}
+        {/* 地图白卡（GL 渲染区 + 中心大头针 + 气泡）。
+            isolation:isolate 把 GL 内部注入元素的高 z-index（版权角标层是
+            z-index:1000 的整层）圈进本卡片层叠上下文，避免盖住上方
+            搜索建议面板导致点击被吞（线上实测 BUG，见 index.tsx 注释）。 */}
         <div
           style={{
             position: 'relative',
@@ -390,6 +394,7 @@ const MapPicker: React.FC<MapPickerProps> = ({
             borderRadius: 8,
             overflow: 'hidden',
             border: '1px solid #f0f0f0',
+            isolation: 'isolate',
           }}
         >
           <div ref={containerRef} style={{ width: '100%', height: '100%' }} />

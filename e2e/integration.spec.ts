@@ -206,6 +206,10 @@ test.describe
       await expect(
         page.getByRole('cell', { name: 'admin', exact: true }).first(),
       ).toBeVisible();
+      // 查询条件默认展开（产品要求 2026-12，右上角「收起」可折叠；渲染为文本链接）
+      await expect(page.getByText('收起', { exact: true })).toBeVisible({
+        timeout: 10_000,
+      });
     });
 
     test('角色管理：新增临时角色', async () => {
@@ -227,6 +231,25 @@ test.describe
       await expect(page.getByText('菜单权限')).toBeVisible({ timeout: 10_000 });
       await expect(page.getByText('父子联动')).toBeVisible();
       await page.getByRole('button', { name: /取\s*消/ }).click();
+    });
+
+    test('角色管理：权限字符查询过滤生效（此前前端漏传 roleKey 回归）', async () => {
+      await page.goto('/system/role/index', { waitUntil: 'domcontentloaded' });
+      await expect(
+        page.getByRole('columnheader', { name: '角色编号' }),
+      ).toBeVisible({ timeout: 20_000 });
+      // 限定搜索表单内的权限字符输入框（antd6 搜索项 placeholder 为通用「请输入」，用 name id 定位；
+      // 弹窗内另有显式 placeholder 的「请输入权限字符」输入框，不受影响）
+      await page.locator('#roleKey').fill(`e2eRole${stamp}`);
+      await page.getByRole('button', { name: /查\s*询/ }).click();
+      // 过滤命中临时角色
+      await expect(page.getByRole('cell', { name: tmpRoleName })).toBeVisible({
+        timeout: 10_000,
+      });
+      // 过滤生效：内置 admin 角色不在结果里
+      await expect(
+        page.getByRole('cell', { name: 'admin', exact: true }),
+      ).toHaveCount(0, { timeout: 10_000 });
     });
 
     test('角色管理：删除临时角色（数据清理）', async () => {

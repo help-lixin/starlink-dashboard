@@ -234,6 +234,7 @@ export default function RolePage() {
             pageNum: params.current ?? 1,
             pageSize: params.pageSize ?? 10,
             roleName: (raw.roleName as string) || undefined,
+            roleKey: (raw.roleKey as string) || undefined,
             status: (raw.status as string) || undefined,
             params:
               raw.beginTime || raw.endTime
@@ -256,7 +257,8 @@ export default function RolePage() {
             </Button>
           </Access>,
         ]}
-        search={{ labelWidth: 'auto' }}
+        // 查询条件默认全部展开（产品要求 2026-12，右上角仍可收起）
+        search={{ labelWidth: 'auto', defaultCollapsed: false }}
         pagination={{ defaultPageSize: 10, showSizeChanger: true }}
       />
 

@@ -38,11 +38,14 @@ export const VISIBLE_DICTS: DictItem[] = [
   { value: '1', label: '隐藏' },
 ];
 
-/** 资料列表性别（astro-service，与 app 端 ProfileGender 一致）：0=其他 1=男 2=女 */
+/**
+ * 资料列表性别（astro-service，与 app 端 ProfileGender 一致）：0=其他 1=男 2=女。
+ * 展示顺序固定 男/女/其它（产品要求 2026-12）；value 顺序不动，存库与 app 互认兼容。
+ */
 export const ASTRO_GENDER_DICTS: DictItem[] = [
-  { value: '0', label: '其他' },
   { value: '1', label: '男' },
   { value: '2', label: '女' },
+  { value: '0', label: '其它' },
 ];
 
 /** 权限码（与后端菜单 perms 字段一致，为 URL 路径形式） */

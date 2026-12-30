@@ -70,6 +70,7 @@ export interface SysRole {
 /** 角色列表查询 */
 export interface RoleQuery extends PageQuery {
   roleName?: string;
+  roleKey?: string;
   status?: string;
 }
 

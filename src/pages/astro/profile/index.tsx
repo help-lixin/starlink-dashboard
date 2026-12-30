@@ -10,7 +10,7 @@
  * - 根目录行 = 纯前端合成（仅当存在 folderId 为空的散落资料时出现，不落库）；
  * - 资料夹行 = 活文件夹，子行 = 夹下资料；资料行永远是叶子（不挂 children 键，
  *   rc-table 对无键行渲染缩进占位符而非展开图标）；
- * - expandable 受控展开，默认展开全部，工具栏「展开/折叠」一键切换；
+ * - expandable 受控展开，默认收起，工具栏「展开/折叠」一键切换；
  * - 行内操作行内化（原「资料夹管理」弹窗移除）：夹行=修改(重命名)/新增资料/
  *   删除(级联警示)；资料行=修改/删除；根目录行=新增资料。
  *
@@ -54,6 +54,7 @@ import {
   Popconfirm,
   Radio,
   Row,
+  Segmented,
   Select,
   Space,
   Switch,
@@ -75,6 +76,7 @@ import type {
   AstroProfileFolder,
 } from '@/services/typings';
 
+import LunarDatePicker from './LunarDatePicker';
 import MapPicker, { type MapPickResult } from './MapPicker';
 
 // ---------------------------------------------------------------------------
@@ -324,10 +326,9 @@ const AstroProfilePage: React.FC = () => {
   );
   const [folderSaving, setFolderSaving] = useState(false);
 
-  // -- 受控展开（默认全部展开一次） ------------------------------------------
+  // -- 受控展开（默认收起，工具栏一键切换） -----------------------------------
   const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>([]);
   const allParentKeysRef = useRef<React.Key[]>([]);
-  const firstLoadRef = useRef(true);
 
   // -- 地图选点弹窗 ----------------------------------------------------------
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -339,11 +340,15 @@ const AstroProfilePage: React.FC = () => {
 
   // -- 新增 / 修改资料 -------------------------------------------------------
 
+  /** 出生时间历法切换（公历/农历，对齐 app 端双轨滚轮）；打开弹窗时回公历 */
+  const [calendarType, setCalendarType] = useState<'solar' | 'lunar'>('solar');
+
   const handleAddDoc = useCallback(
     (folder?: FolderRow) => {
       form.resetFields();
       form.setFieldsValue({
-        gender: 0,
+        // 产品要求 2026-12：默认选中「男」（value 1，存库语义不变）
+        gender: 1,
         gmtLabel: formatGmtLabel(DEFAULT_GMT_MINUTES),
         isDst: false,
         folderId: folder ? folder.id : '',
@@ -351,6 +356,7 @@ const AstroProfilePage: React.FC = () => {
         lonHemi: 'E',
         latHemi: 'N',
       });
+      setCalendarType('solar');
       setEditingDoc(null);
       setTitle('新增资料');
       setDocOpen(true);
@@ -378,6 +384,7 @@ const AstroProfilePage: React.FC = () => {
         latMin: lat?.min,
         folderId: row.folderId ?? '',
       });
+      setCalendarType('solar');
       setEditingDoc(row);
       setTitle('修改资料');
       setDocOpen(true);
@@ -500,12 +507,12 @@ const AstroProfilePage: React.FC = () => {
 
   // -- 展开 / 折叠 -----------------------------------------------------------
 
+  // 与菜单管理一致的切换语义：有展开行 → 全部折叠；全收起 → 全部展开
   const toggleExpand = useCallback(() => {
-    const all = allParentKeysRef.current;
-    const isAll =
-      all.length > 0 && all.every((key) => expandedRowKeys.includes(key));
-    setExpandedRowKeys(isAll ? [] : [...all]);
-  }, [expandedRowKeys]);
+    setExpandedRowKeys((prev) =>
+      prev.length > 0 ? [] : [...allParentKeysRef.current],
+    );
+  }, []);
 
   // -- 地图选点 --------------------------------------------------------------
 
@@ -559,7 +566,7 @@ const AstroProfilePage: React.FC = () => {
 
   const columns: ProColumns<TreeRow>[] = [
     {
-      title: '名称',
+      title: '姓名',
       dataIndex: 'name',
       ellipsis: true,
       render: (_, row) =>
@@ -775,15 +782,10 @@ const AstroProfilePage: React.FC = () => {
             tree.push(row);
           }
 
-          // 受控展开：首次加载展开全部；之后保留用户操作
-          const parentKeys = tree
+          // 受控展开：默认收起（产品要求 2026-12），工具栏「展开/折叠」一键切换
+          allParentKeysRef.current = tree
             .filter((row) => row.children && row.children.length > 0)
             .map((row) => row.id);
-          allParentKeysRef.current = parentKeys;
-          if (firstLoadRef.current) {
-            setExpandedRowKeys(parentKeys);
-            firstLoadRef.current = false;
-          }
           return { data: tree, success: true };
         }}
         toolBarRender={() => [
@@ -811,7 +813,8 @@ const AstroProfilePage: React.FC = () => {
             展开/折叠
           </Button>,
         ]}
-        search={{ labelWidth: 'auto' }}
+        // 查询条件默认全部展开（产品要求 2026-12，右上角仍可收起）
+        search={{ labelWidth: 'auto', defaultCollapsed: false }}
         pagination={false}
       />
 
@@ -826,12 +829,23 @@ const AstroProfilePage: React.FC = () => {
         destroyOnHidden
       >
         <Form<ProfileFormValues> form={form} labelCol={{ span: 6 }}>
+          {/* 所属文件夹（产品要求 2026-12：移到姓名前面） */}
+          <Form.Item name="folderId" label="所属文件夹">
+            <Select
+              options={[
+                { label: '根目录', value: '' },
+                ...folders.map((f) => ({ label: f.name, value: f.id })),
+              ]}
+              allowClear
+              placeholder="根目录"
+            />
+          </Form.Item>
           <Form.Item
             name="name"
-            label="名称"
-            rules={[{ required: true, message: '名称不能为空' }]}
+            label="姓名"
+            rules={[{ required: true, message: '姓名不能为空' }]}
           >
-            <Input placeholder="请输入资料名称" maxLength={64} />
+            <Input placeholder="请输入姓名" maxLength={64} />
           </Form.Item>
           <Form.Item
             name="gender"
@@ -845,15 +859,31 @@ const AstroProfilePage: React.FC = () => {
               }))}
             />
           </Form.Item>
-          <Form.Item
-            name="birth"
-            label="出生日期时间"
-            rules={[{ required: true, message: '请选择出生日期时间' }]}
-          >
-            <DatePicker
-              showTime={{ format: 'HH:mm' }}
-              format="YYYY-MM-DD HH:mm"
+          <Form.Item label="出生时间" required style={{ marginBottom: 0 }}>
+            {/* 公历/农历切换（对齐 app 端双轨滚轮）：农历三下拉换算公历写回 birth */}
+            <Segmented
+              style={{ marginBottom: 8 }}
+              value={calendarType}
+              onChange={(type) => setCalendarType(type as 'solar' | 'lunar')}
+              options={[
+                { label: '公历', value: 'solar' },
+                { label: '农历', value: 'lunar' },
+              ]}
             />
+            <Form.Item
+              name="birth"
+              rules={[{ required: true, message: '请选择出生时间' }]}
+              style={{ marginBottom: 8 }}
+            >
+              {calendarType === 'lunar' ? (
+                <LunarDatePicker />
+              ) : (
+                <DatePicker
+                  showTime={{ format: 'HH:mm' }}
+                  format="YYYY-MM-DD HH:mm"
+                />
+              )}
+            </Form.Item>
           </Form.Item>
           <Form.Item
             name="gmtLabel"
@@ -980,16 +1010,6 @@ const AstroProfilePage: React.FC = () => {
                 </Form.Item>
               </Col>
             </Row>
-          </Form.Item>
-          <Form.Item name="folderId" label="所属文件夹">
-            <Select
-              options={[
-                { label: '根目录', value: '' },
-                ...folders.map((f) => ({ label: f.name, value: f.id })),
-              ]}
-              allowClear
-              placeholder="根目录"
-            />
           </Form.Item>
         </Form>
       </Modal>

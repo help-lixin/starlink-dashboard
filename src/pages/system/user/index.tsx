@@ -276,7 +276,8 @@ const UserPage: React.FC = () => {
             </Button>
           </Access>,
         ]}
-        search={{ labelWidth: 'auto' }}
+        // 查询条件默认全部展开（产品要求 2026-12，右上角仍可收起）
+        search={{ labelWidth: 'auto', defaultCollapsed: false }}
         pagination={{
           defaultPageSize: defaultQuery.pageSize,
           showSizeChanger: true,

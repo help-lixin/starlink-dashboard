@@ -55,7 +55,7 @@ test.describe
             waitUntil: 'domcontentloaded',
           });
           await page
-            .getByRole('columnheader', { name: '名称' })
+            .getByRole('columnheader', { name: '姓名' })
             .first()
             .waitFor({ state: 'visible', timeout: 20_000 });
           const row = page.getByRole('row', { name: keyword }).first();
@@ -88,7 +88,7 @@ test.describe
         waitUntil: 'domcontentloaded',
       });
       await expect(
-        page.getByRole('columnheader', { name: '名称' }).first(),
+        page.getByRole('columnheader', { name: '姓名' }).first(),
       ).toBeVisible({ timeout: 20_000 });
     };
 
@@ -126,8 +126,8 @@ test.describe
         page.locator('.ant-modal-title').filter({ hasText: '新增资料' }),
       ).toBeVisible({ timeout: 10_000 });
       const modal = page.locator('.ant-modal-container');
-      await modal.getByPlaceholder('请输入资料名称').fill(tmpDocName);
-      // 性别：男（限定弹窗内，避免命中表格性别列）
+      await modal.getByPlaceholder('请输入姓名').fill(tmpDocName);
+      // 性别：默认选中「男」（产品要求 2026-12）；显式点击幂等确保
       await modal.getByText('男', { exact: true }).first().click();
       // 出生时间：键盘输入 + Enter 提交
       const birthInput = modal.getByPlaceholder('请选择日期');
@@ -164,19 +164,65 @@ test.describe
     });
 
     // ------------------------------------------------------------------
+    // 2.5 出生时间：公历/农历切换换算（不落库）
+    // ------------------------------------------------------------------
+    test('出生时间：农历换算公历（农历2024正月初一→2024-02-10）', async () => {
+      await gotoProfile();
+      await page.getByRole('button', { name: 'plus 新增资料' }).click();
+      await expect(
+        page.locator('.ant-modal-title').filter({ hasText: '新增资料' }),
+      ).toBeVisible({ timeout: 10_000 });
+      const modal = page.locator('.ant-modal-container');
+      // 切到农历
+      await modal.getByText('农历', { exact: true }).click();
+      const birthGroup = modal
+        .locator('.ant-form-item')
+        .filter({ hasText: '出生时间' })
+        .first();
+      const lunarSelects = birthGroup.locator('.ant-select');
+      // 年：输入过滤 → 2024 → Enter 选中（showSearch 过滤，选项在虚拟滚动区外时点不到）
+      await lunarSelects.nth(0).click();
+      await page.keyboard.type('2024');
+      await page.keyboard.press('Enter');
+      // 月：键入 '1月' 过滤（精确 label 前缀，10月/11月/12月 不匹配）→ Enter
+      await lunarSelects.nth(1).click();
+      await page.keyboard.type('1月');
+      await page.keyboard.press('Enter');
+      // 日：键入 '1日' 过滤（21日 等不匹配）→ Enter
+      await lunarSelects.nth(2).click();
+      await page.keyboard.type('1日');
+      await page.keyboard.press('Enter');
+      // 切回公历：DatePicker 显示换算结果（2024 农历正月初一 = 公历 2024-02-10）
+      await modal.getByText('公历', { exact: true }).click();
+      await expect(modal.getByPlaceholder('请选择日期')).toHaveValue(
+        '2024-02-10 00:00',
+        { timeout: 10_000 },
+      );
+      await modal.getByRole('button', { name: /取\s*消/ }).click();
+    });
+
+    // ------------------------------------------------------------------
     // 3. 树形：叶子节点无展开图标（占位符），父行有可点图标
     // ------------------------------------------------------------------
     test('树形表格：叶子节点不渲染展开图标', async () => {
       await gotoProfile();
+      // 默认收起（产品要求 2026-12）：先展开资料夹，子资料行才可见
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      const folderIcon0 = folderRow.locator('.ant-table-row-expand-icon');
+      if (
+        await folderIcon0.evaluate((el) => el.className.includes('collapsed'))
+      ) {
+        await folderIcon0.click();
+      }
       const docRow = page.getByRole('row', { name: tmpDocName }).first();
       await expect(docRow).toBeVisible({ timeout: 10_000 });
       // 叶子：占位符（expand-icon-spaced），无 collapsed/expanded 可点图标
       const leafIcon = docRow.locator('.ant-table-row-expand-icon');
       await expect(leafIcon).toHaveClass(/expand-icon-spaced/);
       // 父行（资料夹）：可点展开图标
-      const folderRow = page
-        .getByRole('row', { name: new RegExp(tmpFolderName) })
-        .first();
       const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
       await expect(folderIcon).toHaveClass(/expand-icon-(collapsed|expanded)/);
     });
@@ -214,6 +260,17 @@ test.describe
     // ------------------------------------------------------------------
     test('资料：修改名称 + 地图选点弹窗可开可关', async () => {
       await gotoProfile();
+      // 默认收起：先展开资料夹
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
+      if (
+        await folderIcon.evaluate((el) => el.className.includes('collapsed'))
+      ) {
+        await folderIcon.click();
+      }
       const docRow = page.getByRole('row', { name: tmpDocName }).first();
       await expect(docRow).toBeVisible({ timeout: 10_000 });
       await docRow.getByText('修改', { exact: true }).click();
@@ -233,6 +290,16 @@ test.describe
         page.locator('.ant-modal-title').filter({ hasText: '选择地点' }),
       ).toBeVisible({ timeout: 10_000 });
       await expect(page.getByPlaceholder(/搜索地点/)).toBeVisible();
+      // 搜索建议点击回归（此前被 GL 版权层吞点击）：点第一条 → 面板关闭 + 搜索框回填
+      const searchInput = page.getByPlaceholder(/搜索地点/);
+      await searchInput.fill('宜昌');
+      const firstSuggestion = page
+        .locator('[style*="padding: 8px 12px"]')
+        .first();
+      await firstSuggestion.waitFor({ timeout: 10_000 });
+      await firstSuggestion.click();
+      await expect(firstSuggestion).toHaveCount(0, { timeout: 10_000 });
+      await expect(searchInput).not.toHaveValue('宜昌');
       // 地图选点弹窗是最后渲染的 modal → 取消用 last()
       await page
         .locator('.ant-modal-container')
@@ -240,7 +307,7 @@ test.describe
         .getByRole('button', { name: '取消' })
         .click();
       // 改名提交
-      await page.getByPlaceholder('请输入资料名称').fill(tmpDocRenamed);
+      await page.getByPlaceholder('请输入姓名').fill(tmpDocRenamed);
       await page.getByRole('button', { name: /确\s*定/ }).click();
       await expect(page.getByText('修改成功')).toBeVisible({
         timeout: 10_000,
@@ -274,10 +341,42 @@ test.describe
     });
 
     // ------------------------------------------------------------------
+    // 6.5 查询条件默认展开 + 树形默认收起（产品要求 2026-12 回归）
+    // ------------------------------------------------------------------
+    test('列表：查询条件默认展开、树形默认收起', async () => {
+      await gotoProfile();
+      // 查询条件默认全部展开：本页仅 2 个字段，一行放得下，ProTable 不渲染
+      // 展开/收起开关（无可折叠内容）→ 断言无折叠态且字段全部可见
+      await expect(page.getByText('收起', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('展开', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: /性别/ })).toBeVisible({
+        timeout: 10_000,
+      });
+      // 树形默认收起：顶级行可见、子资料行不可见
+      await expect(
+        page.getByRole('cell', { name: tmpFolderRenamed }),
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole('cell', { name: tmpDocRenamed })).toHaveCount(
+        0,
+      );
+    });
+
+    // ------------------------------------------------------------------
     // 7. 删除资料（数据清理）
     // ------------------------------------------------------------------
     test('资料：删除临时资料', async () => {
       await gotoProfile();
+      // 默认收起：先展开资料夹
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderRenamed) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
+      if (
+        await folderIcon.evaluate((el) => el.className.includes('collapsed'))
+      ) {
+        await folderIcon.click();
+      }
       const docRow = page.getByRole('row', { name: tmpDocRenamed }).first();
       await expect(docRow).toBeVisible({ timeout: 10_000 });
       await docRow.getByText('删除', { exact: true }).click();
