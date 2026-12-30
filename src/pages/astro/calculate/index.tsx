@@ -231,43 +231,37 @@ const AstroCalculatePage: React.FC = () => {
     }
   }, [currentInfo, form]);
 
-  // -- 表单初始值（默认盘：李生 1986-07-10 16:50 流沙河镇，原型定稿） ----------
+  // -- 表单初始值 / 重置（demo 默认盘：当前时刻 + 深圳；2026-12 产品裁决） ----
 
-  useEffect(() => {
-    form.setFieldsValue({
-      name: '李生',
-      birth: dayjs(new Date(1986, 6, 10, 16, 50)),
-      place: '流沙河镇',
-      lonDeg: 112,
+  const demoFormValues = useCallback((): ChartFormValues => {
+    return {
+      name: 'demo',
+      // 进入页面 / 点击重置那一刻的当前时间
+      birth: dayjs(),
+      place: '深圳市',
+      // 深圳 114.058°E 22.543°N → 114°E03' / 22°N33'
+      lonDeg: 114,
       lonHemi: 'E',
-      lonMin: 7,
-      latDeg: 28,
+      lonMin: 3,
+      latDeg: 22,
       latHemi: 'N',
-      latMin: 0,
+      latMin: 33,
       gmtLabel: formatGmtLabel(DEFAULT_GMT_MINUTES),
       house: DEFAULT_HOUSE,
-    });
+    };
+  }, []);
+
+  useEffect(() => {
+    form.setFieldsValue(demoFormValues());
     refreshInfo();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleReset = useCallback(() => {
-    form.setFieldsValue({
-      name: '李生',
-      birth: dayjs(new Date(1986, 6, 10, 16, 50)),
-      place: '流沙河镇',
-      lonDeg: 112,
-      lonHemi: 'E',
-      lonMin: 7,
-      latDeg: 28,
-      latHemi: 'N',
-      latMin: 0,
-      gmtLabel: formatGmtLabel(DEFAULT_GMT_MINUTES),
-      house: DEFAULT_HOUSE,
-    });
+    form.setFieldsValue(demoFormValues());
     refreshInfo();
     message.success('已重置');
-  }, [form, refreshInfo]);
+  }, [demoFormValues, form, refreshInfo]);
 
   // -- 地图选点 ---------------------------------------------------------------
 
@@ -514,8 +508,7 @@ const AstroCalculatePage: React.FC = () => {
       <div className="chart-main">
         <div className="chart-col-l">
           <SubjectInfoCard info={info} />
-          <div className="chart-card">
-            <div className="chart-aspect-title">相位表</div>
+          <div className="chart-card chart-aspect-card">
             {data ? (
               <AspectGridView grid={data.aspects} />
             ) : (

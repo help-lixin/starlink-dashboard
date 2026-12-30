@@ -90,18 +90,25 @@
   text-decoration: underline;
 }
 
-/* ---------- 主体两栏 ---------- */
+/* ---------- 主体两栏（等高：相位表卡底部与星盘卡底部对齐） ---------- */
 .chart-main {
   display: grid;
   grid-template-columns: 43fr 57fr;
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .chart-col-l {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+/* 相位表卡吃满剩余高度（信息卡固定高；行高由 AspectGrid 按可用高度均分） */
+.chart-aspect-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .chart-col-r {
   min-width: 0;
@@ -138,22 +145,21 @@
   width: 100%;
 }
 .chart-wheel-box svg {
-  width: 100%;
-  max-width: 780px;
+  /* 高度上限：星盘不过分拉高，给左栏相位表留足行高（两卡等高底对齐） */
+  width: auto;
+  max-width: 100%;
+  max-height: 620px;
   height: auto;
   display: block;
   margin: 0 auto;
 }
 
 /* ---------- 相位表 ---------- */
-.chart-aspect-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #bf3b2b;
-  margin-bottom: 8px;
-}
+/* 绝对定位贴合卡片内边距：内容不参与卡片固有高度（左栏不撑大 grid 行），
+   行高由右侧星盘卡高度决定 → 两卡底部恒对齐（2026-12 产品裁决） */
 .chart-aspect-fit {
-  width: 100%;
+  position: absolute;
+  inset: 14px 16px;
   overflow: hidden;
 }
 .chart-aspect-table {

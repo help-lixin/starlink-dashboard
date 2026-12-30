@@ -5,7 +5,8 @@
  * - 页面可达 + 三卡渲染（制图人信息卡 / 星盘 SVG / 相位表）；
  * - 七页签逐一切换（特征/黄道/宫位/法达/小限/阿拉伯/恒星）；
  * - 相位表：无横向滚动 + 标签全 SVG（无中文）；
- * - 出生时间双历法回归：农历 2024 正月初一 → 2024-02-10 16:50；
+ * - 出生时间双历法回归：农历 2024 正月初一 + 时间列 08:05 → 2024-02-10 08:05
+ *   （时间经面板时间列点选设定，消除对页面默认「当前时间」的时序依赖）；
  * - 更新星图联动（改姓名 → 信息卡同步）；
  * - 地图选点弹窗可开（mapKey 由 /astro/profile/list 下发）。
  *
@@ -49,8 +50,8 @@ test.describe
     test('页面可达 + 更新星图 → 星盘/相位表/信息卡渲染', async ({ page }) => {
       const root = await gotoChart(page);
       // 默认表单值（原型定稿盘）
-      await expect(page.locator('[data-pw="name"]')).toHaveValue('李生');
-      await expect(page.locator('[data-pw="place"]')).toHaveValue('流沙河镇');
+      await expect(page.locator('[data-pw="name"]')).toHaveValue('demo');
+      await expect(page.locator('[data-pw="place"]')).toHaveValue('深圳市');
       // 更新星图（线上接口同源直连）
       await page.locator('[data-pw="cast"]').click();
       // 星盘 SVG 渲染
@@ -67,9 +68,12 @@ test.describe
         await aspectGrid.locator('[data-aspect-cell]').count(),
       ).toBeGreaterThan(10);
       // 制图人信息卡联动
-      await expect(page.locator('[data-pw="info-name"]')).toHaveText('李生');
-      await expect(page.locator('[data-pw="info-birth"]')).toHaveText(
-        '1986-07-10 16:50',
+      await expect(page.locator('[data-pw="info-name"]')).toHaveText('demo');
+      // 默认出生时间 = 进入页面那一刻的当前时间（只断言日期部分避免时序竞态）
+      const now = new Date();
+      const todayText = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      await expect(page.locator('[data-pw="info-birth"]')).toContainText(
+        todayText,
       );
       await expect(page.locator('[data-pw="info-gmt"]')).toContainText(
         'UTC +8.00',
@@ -134,7 +138,7 @@ test.describe
     // ------------------------------------------------------------------
     // 4. 出生时间双历法回归（与档案管理同款组件）
     // ------------------------------------------------------------------
-    test('出生时间：农历面板换算公历（农历2024正月初一→2024-02-10）', async ({
+    test('出生时间：农历面板换算公历（农历2024正月初一+08:05→2024-02-10 08:05）', async ({
       page,
     }) => {
       await gotoChart(page);
@@ -151,12 +155,20 @@ test.describe
       await selects.nth(1).click();
       await page.keyboard.type('1月');
       await page.keyboard.press('Enter');
-      // 日格「初一」（农历 y-m-d 定位）
+      // 日格「初一」（农历 y-m-d 定位；时分沿用当前值）
       await panel.locator('[data-birth-day="2024-1-1"]').click();
+      // 时间列：点选 08 时 / 05 分（data-lunar-hour/minute，点击即生效、
+      // 日期保持），消除对页面默认「当前时间」的时序依赖
+      await panel.locator('[data-lunar-hour="8"]').click();
+      await panel.locator('[data-lunar-minute="5"]').click();
+      // 面板头部大号时间同步显示 08:05
+      await expect(panel.locator('[data-lunar-time-label="1"]')).toHaveText(
+        '08:05',
+      );
       // 确定 → 关面板 → 断言换算结果（2024 农历正月初一 = 公历 2024-02-10）
       await panel.getByRole('button', { name: '确定' }).click();
       await expect(page.getByPlaceholder('请选择日期')).toHaveValue(
-        '2024-02-10 16:50',
+        '2024-02-10 08:05',
         { timeout: 10_000 },
       );
     });
@@ -172,9 +184,9 @@ test.describe
         '测试盘主',
         { timeout: 30_000 },
       );
-      // 重置回默认盘
+      // 重置回默认盘（demo，时间为点重置那一刻的当前时间）
       await page.locator('[data-pw="reset"]').click();
-      await expect(page.locator('[data-pw="name"]')).toHaveValue('李生');
+      await expect(page.locator('[data-pw="name"]')).toHaveValue('demo');
     });
 
     // ------------------------------------------------------------------

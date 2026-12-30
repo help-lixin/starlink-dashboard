@@ -16,8 +16,11 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLYPH_VIEWBOX, glyphPathForLabel } from './glyphAssets';
 import type { AspectGrid as AspectGridData, AspectMark } from './reportMapper';
 
-/** 行高（原型定稿 30px；标签轨随列数自适应） */
-const ROW_HEIGHT = 30;
+/** 行高默认值（容器无高度可用时的兜底） */
+const ROW_HEIGHT_DEFAULT = 30;
+/** 行高钳制区间（容器高 ÷ 行数动态均分；星盘 SVG 已限高，此区间足够舒适） */
+const ROW_HEIGHT_MIN = 20;
+const ROW_HEIGHT_MAX = 40;
 /** 左轨宽度 */
 const RAIL_WIDTH = 26;
 /** 格宽钳制区间（下限低于 24 时省略度数只画符号，镜像 app 横屏 showOrb=false） */
@@ -25,8 +28,6 @@ const MIN_CELL = 16;
 const MAX_CELL = 42;
 /** 度数显示的格宽阈值 */
 const ORB_CELL_MIN = 24;
-/** 相位符绘制区高（格顶部） */
-const SYMBOL_AREA_H = 18;
 /** 符号缩放基准（app painter 以格宽为基准；此处以定稿格 30 为基准） */
 const SYMBOL_BASE = 30;
 
@@ -34,14 +35,15 @@ const SYMBOL_BASE = 30;
 const DX_E = Math.SQRT1_2;
 const DY_E = -Math.SQRT1_2;
 
-/** 相位符 → 几何 SVG（移植 app aspectPath；cw 为当前格宽，S 为缩放基准） */
+/** 相位符 → 几何 SVG（移植 app aspectPath；cw 为当前格宽，symH 为符号绘制区高） */
 function aspectSymbolSvg(
   symbol: string,
   color: string,
   cw: number,
+  symH: number,
 ): React.ReactNode {
   const cx = cw / 2;
-  const cy = SYMBOL_AREA_H / 2;
+  const cy = symH / 2;
   const stroke = Math.max(1.1, SYMBOL_BASE * 0.065);
   const round = (v: number) => Number(v.toFixed(2));
   let el: React.ReactNode;
@@ -126,7 +128,7 @@ function aspectSymbolSvg(
     default:
       // 未知相位回退字符渲染（与 app 端一致）
       return (
-        <span style={{ fontSize: 13, color, lineHeight: `${SYMBOL_AREA_H}px` }}>
+        <span style={{ fontSize: 13, color, lineHeight: `${symH}px` }}>
           {symbol}
         </span>
       );
@@ -135,8 +137,8 @@ function aspectSymbolSvg(
     <svg
       className="aspect-sym-svg"
       width={cw}
-      height={SYMBOL_AREA_H}
-      viewBox={`0 0 ${round(cw)} ${SYMBOL_AREA_H}`}
+      height={symH}
+      viewBox={`0 0 ${round(cw)} ${symH}`}
       fill="none"
       stroke={color}
       strokeWidth={round(stroke)}
@@ -173,14 +175,18 @@ function LabelGlyph({ english }: { english: string }) {
 
 const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [avail, setAvail] = useState(0);
+  const [availW, setAvailW] = useState(0);
+  const [availH, setAvailH] = useState(0);
 
-  // 容器宽度自适应：useLayoutEffect 同步测量（首帧即正确格宽，不闪溢出），
-  // ResizeObserver 跟踪窗口/布局变化。
+  // 容器宽高自适应：useLayoutEffect 同步测量（首帧即正确尺寸，不闪溢出），
+  // ResizeObserver 跟踪窗口/布局变化。高度用于行高均分（贴合星盘卡底）。
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
-    const update = () => setAvail(el.clientWidth);
+    const update = () => {
+      setAvailW(el.clientWidth);
+      setAvailH(el.clientHeight);
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
@@ -189,13 +195,23 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
 
   const n = grid.labels.length;
   const cellWidth = useMemo(() => {
-    if (!n || avail <= 0) return MAX_CELL;
-    const computed = Math.floor((avail - RAIL_WIDTH) / Math.max(1, n - 1));
+    if (!n || availW <= 0) return MAX_CELL;
+    const computed = Math.floor((availW - RAIL_WIDTH) / Math.max(1, n - 1));
     return Math.max(MIN_CELL, Math.min(MAX_CELL, computed));
-  }, [n, avail]);
+  }, [n, availW]);
+  // 行高 = 可用高 ÷ 行数（钳 20~40）：与右侧星盘卡底部贴合（2026-12）
+  const rowHeight = useMemo(() => {
+    if (!n || availH <= 0) return ROW_HEIGHT_DEFAULT;
+    return Math.max(
+      ROW_HEIGHT_MIN,
+      Math.min(ROW_HEIGHT_MAX, Math.floor(availH / n)),
+    );
+  }, [n, availH]);
   const compact = cellWidth < 34;
   // 格宽不足以单行放下度数（如 0°10' A）→ 只画符号（镜像 app 横屏口径）
   const showOrb = cellWidth >= ORB_CELL_MIN;
+  // 相位符绘制区随行高缩放（12~22）
+  const symbolAreaH = Math.max(12, Math.min(22, Math.round(rowHeight * 0.6)));
 
   const cellByKey = useMemo(() => {
     const map = new Map<string, AspectMark>();
@@ -243,7 +259,12 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
           >
             {mark ? (
               <>
-                {aspectSymbolSvg(mark.symbol, mark.color, cellWidth)}
+                {aspectSymbolSvg(
+                  mark.symbol,
+                  mark.color,
+                  cellWidth,
+                  symbolAreaH,
+                )}
                 {showOrb ? (
                   <span
                     className="chart-aspect-orb"
@@ -271,7 +292,7 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
         className="chart-aspect-table"
         style={{
           gridTemplateColumns: `${RAIL_WIDTH}px repeat(${n - 1}, ${cellWidth}px)`,
-          gridAutoRows: `${ROW_HEIGHT}px`,
+          gridAutoRows: `${rowHeight}px`,
         }}
       >
         {cells}
