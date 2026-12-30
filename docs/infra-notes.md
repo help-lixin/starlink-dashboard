@@ -82,7 +82,8 @@
 - 后端 astro-parent `d2d91d4`：`ModernAspectEngine.isValidObject` 准入 `Part of Fortune`（ARABIC_PART，镜像轮盘口径）+ `ModernAspectEngineTest` 3 用例。服务器 `git pull` → 备份 jar `astro-api-0.1.0-SNAPSHOT.jar.20261231-004848`（`~/astro-jar-backups/`）→ `-pl astro-api -am clean package` → `systemctl restart astro` active；
 - 前端 dashboard `58aa12f`：`aspectLabelKey` 归一（`Part of Fortune`→`Fortune`，仅此一条，莉莉丝不修）+ 相位标签 SVG 字形防线断言 + 小视口（CSS 宽<1100）解除相位卡等高跟随（`@media` + `AspectGrid` 同断点固定行高 20px 防振荡）+ `.chart-aspect-fit` overflow-y:auto 兜底。**纯 git 流**：服务器 `/opt/starlink-dashboard` `git pull` → `npm ci`（lockfile 有变更）→ `npm run build` → `deploy.sh` 切换；dist 备份回滚点 `/usr/share/nginx/html-backup-20261231-005048`；
 - 线上断言 PASS：`/report/generate` 相位行 69→77（福点 8 行：Sun/Jupiter/Uranus/Neptune/Chiron 六合/三分等）；三档视口探测（e2e-out/probe-final.mjs）：1000×458@dpr2（用户屏幕）相位卡按内容长高 398px、17 行整表无裁切（AC/MC/Vertex 可见）、32 标签槽全 SVG 字形（glyphTexts=0）、Fortune 命中 fortune 字形；1600×733 与 2000×916 等高底对齐保持、零溢出（overflow -1.5/-11）；
-- 备注：mcp 并行会话（astro-mcp P0~P3）已于本轮发版前收尾推送，本地与 origin/main 同步，后端走正常 git 流无阻塞。
+- 备注：mcp 并行会话（astro-mcp P0~P3）已于本轮发版前收尾推送，本地与 origin/main 同步，后端走正常 git 流无阻塞；
+- **二轮修复（同日）**：首轮 1100px 写死断点留下 1100~1375 宽带死区（等高可行边界实为 ~1375px，加福点 17 行后边界再推高 ~20px）——用户实际视口 ≈1150~1250 落入死区，等高高度不足 → 表格溢出 → 滚动后首行被裁（顶部白带）。改 `0494364`：`AspectGrid` 运行时量测星盘 SVG 高/信息卡高（与解除动作解耦、无振荡回路），`svgH-infoH-12 < n×20+2` 自动挂 `chart-aspect-fit--grow`，CSS `:has()` 联动解除等高；断点写死不再存在，行数/信息卡高/任意缩放全自适应。教训两条：① 视口验证必须全网格扫描（宽 800~2000×高 380~816 共 136 组合），不能只测假设的三档；② SVG 元素判型不能 `instanceof HTMLElement`（SVGElement→Element）。线上复扫 136 组合 0 溢出、双向切换与临界带 1360↔1400 无振荡、dist 备份回滚点 `/usr/share/nginx/html-backup-20261231-011931`。
 
 ## 9. 上线记录（2026-12-29 14:50）
 
