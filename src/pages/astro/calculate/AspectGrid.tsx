@@ -12,15 +12,21 @@
  * - 格宽随容器宽度自适应（(可用宽−左轨)/(n−1)，钳制 24~42px）+
  *   ResizeObserver 重排，任何宽度下整表恰好铺满、无横向滚动。
  */
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { GLYPH_VIEWBOX, glyphPathForLabel } from './glyphAssets';
 import type { AspectGrid as AspectGridData, AspectMark } from './reportMapper';
 
 /** 行高默认值（容器无高度可用时的兜底） */
 const ROW_HEIGHT_DEFAULT = 30;
-/** 行高钳制区间（容器高 ÷ 行数动态均分；星盘 SVG 已限高，此区间足够舒适） */
+/** 行高钳制区间（容器高 ÷ 行数动态均分；星盘 SVG 已限高 720px，此区间足够舒适） */
 const ROW_HEIGHT_MIN = 20;
-const ROW_HEIGHT_MAX = 40;
+const ROW_HEIGHT_MAX = 44;
 /** 左轨宽度 */
 const RAIL_WIDTH = 26;
 /** 格宽钳制区间（下限低于 24 时省略度数只画符号，镜像 app 横屏 showOrb=false） */
@@ -178,22 +184,36 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   const [availW, setAvailW] = useState(0);
   const [availH, setAvailH] = useState(0);
 
-  // 容器宽高自适应：useLayoutEffect 同步测量（首帧即正确尺寸，不闪溢出），
-  // ResizeObserver 跟踪窗口/布局变化。高度用于行高均分（贴合星盘卡底）。
+  const n = grid.labels.length;
+
+  // 容器宽高自适应（行高 = 可用高 ÷ 行数，须保证整表不溢出裁行）：
+  // - useLayoutEffect 同步首测（首帧即正确尺寸，不闪溢出）；
+  // - ResizeObserver 跟踪容器尺寸变化（窗口缩放/星盘卡高度收敛都会传导到本容器）；
+  // - 每次渲染后次帧 rAF 复测兜底：数据到达/布局晚收敛时自愈，杜绝「量早了」
+  //   用旧的大高度算行高、末行被卡片底边裁掉的竞态（2026-12）。
+  // 依赖带 n：行数变化即重新挂观测。setState 同值时不触发重渲染，无死循环。
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
     const update = () => {
-      setAvailW(el.clientWidth);
-      setAvailH(el.clientHeight);
+      setAvailW((w) => (el.clientWidth === w ? w : el.clientWidth));
+      setAvailH((h) => (el.clientHeight === h ? h : el.clientHeight));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [n]);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const raf = requestAnimationFrame(() => {
+      setAvailW((w) => (el.clientWidth === w ? w : el.clientWidth));
+      setAvailH((h) => (el.clientHeight === h ? h : el.clientHeight));
+    });
+    return () => cancelAnimationFrame(raf);
+  });
 
-  const n = grid.labels.length;
   const cellWidth = useMemo(() => {
     if (!n || availW <= 0) return MAX_CELL;
     const computed = Math.floor((availW - RAIL_WIDTH) / Math.max(1, n - 1));
@@ -210,8 +230,8 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   const compact = cellWidth < 34;
   // 格宽不足以单行放下度数（如 0°10' A）→ 只画符号（镜像 app 横屏口径）
   const showOrb = cellWidth >= ORB_CELL_MIN;
-  // 相位符绘制区随行高缩放（12~22）
-  const symbolAreaH = Math.max(12, Math.min(22, Math.round(rowHeight * 0.6)));
+  // 相位符绘制区随行高缩放（14~26）
+  const symbolAreaH = Math.max(14, Math.min(26, Math.round(rowHeight * 0.6)));
 
   const cellByKey = useMemo(() => {
     const map = new Map<string, AspectMark>();
@@ -222,8 +242,13 @@ const AspectGridView: React.FC<{ grid: AspectGridData }> = ({ grid }) => {
   }, [grid.cells]);
 
   if (!n) {
+    // 空态也用 .chart-aspect-fit 绝对定位容器：测量/观测挂载与有数据时一致
     return (
-      <div ref={containerRef} className="chart-aspect-empty">
+      <div
+        ref={containerRef}
+        className="chart-aspect-fit chart-aspect-empty"
+        data-pw="aspect-grid"
+      >
         暂无相位数据
       </div>
     );
