@@ -74,6 +74,16 @@ export default function MenuPage() {
   /** 当前数据的顶级行 key（request 里同步；toolbar 全选展开用） */
   const [topKeys, setTopKeys] = useState<React.Key[]>([]);
 
+  /** 行点击展开/折叠：仅对存在子节点的行生效，叶子行忽略 */
+  const toggleRowExpand = useCallback((row: SysMenuItem) => {
+    if (!row.children || row.children.length === 0) return;
+    setExpandedRowKeys((prev) =>
+      prev.includes(row.menuId)
+        ? prev.filter((k) => k !== row.menuId)
+        : [...prev, row.menuId],
+    );
+  }, []);
+
   /** 上级菜单下拉树（旧版 getTreeselect：全量菜单 + 虚拟根「主类目」） */
   const loadParentOptions = useCallback(async () => {
     const list = await queryMenuList({});
@@ -182,6 +192,8 @@ export default function MenuPage() {
       fixed: 'right',
       width: 210,
       search: false,
+      // 阻止操作列点击冒泡到行点击（避免点修改/新增/删除时误展开折叠）
+      onCell: () => ({ onClick: (e) => e.stopPropagation() }),
       render: (_, row) => (
         <Space split={<Divider type="vertical" />} size={0} wrap={false}>
           <a onClick={() => handleUpdate(row)}>修改</a>
@@ -217,6 +229,10 @@ export default function MenuPage() {
             setExpandedRowKeys([...keys]);
           },
         }}
+        onRow={(row) => ({
+          onClick: () => toggleRowExpand(row),
+          style: row.children?.length ? { cursor: 'pointer' } : undefined,
+        })}
         request={async (params) => {
           const list = await queryMenuList({
             menuName: params.menuName || undefined,

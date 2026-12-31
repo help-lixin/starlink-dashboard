@@ -253,6 +253,39 @@ test.describe
     });
 
     // ------------------------------------------------------------------
+    // 4.5 行点击展开 / 折叠（+ ↔ -）
+    // ------------------------------------------------------------------
+    test('树形表格：点击整行数据展开/折叠（+ ↔ -）', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      const icon = folderRow.locator('.ant-table-row-expand-icon');
+      // 统一从折叠态开始
+      if (await icon.evaluate((el) => el.className.includes('expanded'))) {
+        await icon.click();
+      }
+      await expect(icon).toHaveClass(/expand-icon-collapsed/);
+      const nameCell = folderRow
+        .getByRole('cell', { name: new RegExp(tmpFolderName) })
+        .first();
+      // 点击资料夹行数据单元格（不点 + 图标）→ 展开子资料，图标 + 变 -
+      await nameCell.click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(icon).toHaveClass(/expand-icon-expanded/);
+      // 再点该行 → 折叠，图标 - 变 +
+      await nameCell.click();
+      await expect(page.getByRole('cell', { name: tmpDocName })).toHaveCount(
+        0,
+        { timeout: 10_000 },
+      );
+      await expect(icon).toHaveClass(/expand-icon-collapsed/);
+    });
+
+    // ------------------------------------------------------------------
     // 5. 资料修改 + 地图选点弹窗开关
     // ------------------------------------------------------------------
     test('资料：修改名称 + 地图选点弹窗可开可关', async () => {

@@ -416,6 +416,16 @@ const AstroProfilePage: React.FC = () => {
     );
   }, []);
 
+  /** 行点击展开/折叠：仅对存在子节点的行生效，资料行（叶子）忽略 */
+  const toggleRowExpand = useCallback((row: TreeRow) => {
+    if (!row.children || row.children.length === 0) return;
+    setExpandedRowKeys((prev) =>
+      prev.includes(row.id)
+        ? prev.filter((k) => k !== row.id)
+        : [...prev, row.id],
+    );
+  }, []);
+
   // -- 地图选点 --------------------------------------------------------------
 
   /** 表单当前度/半球/分 → 十进制（供地图初始中心；空值由弹窗回退北京） */
@@ -549,6 +559,8 @@ const AstroProfilePage: React.FC = () => {
       fixed: 'right',
       width: 190,
       search: false,
+      // 阻止操作列点击冒泡到行点击（避免点修改/新增/删除时误展开折叠）
+      onCell: () => ({ onClick: (e) => e.stopPropagation() }),
       render: (_, row) => {
         if (row.rowType === 'root') {
           return (
@@ -618,6 +630,10 @@ const AstroProfilePage: React.FC = () => {
             setExpandedRowKeys([...keys]);
           },
         }}
+        onRow={(row) => ({
+          onClick: () => toggleRowExpand(row),
+          style: row.children?.length ? { cursor: 'pointer' } : undefined,
+        })}
         request={async (params) => {
           const list = await listProfiles();
           const nextFolders = list.folders ?? [];

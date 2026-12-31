@@ -313,6 +313,33 @@ test.describe
       );
     });
 
+    test('菜单管理：点击整行数据展开/折叠（+ ↔ -）', async () => {
+      await page.goto('/system/menu/index', { waitUntil: 'domcontentloaded' });
+      await expect(
+        page.getByRole('columnheader', { name: '菜单名称' }).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      // 默认折叠：点「展开/折叠」展开顶层 M 行
+      await page.getByRole('button', { name: '展开/折叠' }).click();
+      const astroRow = page.getByRole('row', { name: /档案管理/ }).first();
+      await expect(astroRow).toBeVisible({ timeout: 10_000 });
+      const icon = astroRow.locator('.ant-table-row-expand-icon');
+      await expect(icon).toHaveClass(/expand-icon-collapsed/);
+      // 点击该行数据单元格（不点 + 图标）→ 展开子行，图标 + 变 -
+      const nameCell = astroRow.getByRole('cell', { name: /档案管理/ }).first();
+      await nameCell.click();
+      await expect(
+        page.getByRole('row', { name: /资料全量快照/ }).first(),
+      ).toBeVisible({ timeout: 10_000 });
+      await expect(icon).toHaveClass(/expand-icon-expanded/);
+      // 再点该行 → 折叠子行，图标 - 变 +
+      await nameCell.click();
+      await expect(page.getByRole('row', { name: /资料全量快照/ })).toHaveCount(
+        0,
+        { timeout: 10_000 },
+      );
+      await expect(icon).toHaveClass(/expand-icon-collapsed/);
+    });
+
     test('头像下拉包含「退出登录」入口', async () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
       await page.getByText('admin', { exact: true }).first().click();
