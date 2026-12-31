@@ -40,7 +40,7 @@ import {
   type ProColumns,
   ProTable,
 } from '@ant-design/pro-components';
-import { Access, useAccess } from '@umijs/max';
+import { Access, history, useAccess } from '@umijs/max';
 import {
   Button,
   Col,
@@ -60,6 +60,11 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useRef, useState } from 'react';
 import BirthDatePicker from '@/components/astro/BirthDatePicker';
+import {
+  formatBirth,
+  millisToWall,
+  wallToMillis,
+} from '@/components/astro/birthTime';
 import {
   decimalToParts,
   formatCoordinate,
@@ -90,48 +95,6 @@ import type {
   AstroProfileDocument,
   AstroProfileFolder,
 } from '@/services/typings';
-
-// ---------------------------------------------------------------------------
-// 出生时间换算（墙钟按 UTC+8 解释，与 app 端存储语义一致）
-// ---------------------------------------------------------------------------
-
-const TZ_SHIFT_MS = 8 * 60 * 60 * 1000;
-
-/** 表单墙钟（用户所见的 +8 墙钟）→ epoch 毫秒 */
-function wallToMillis(value: Dayjs): number {
-  return (
-    Date.UTC(
-      value.year(),
-      value.month(),
-      value.date(),
-      value.hour(),
-      value.minute(),
-    ) - TZ_SHIFT_MS
-  );
-}
-
-/** epoch 毫秒 → 表单墙钟 dayjs（+8 墙钟分量映射到浏览器本地墙钟） */
-function millisToWall(ms: number): Dayjs {
-  const wall = new Date(ms + TZ_SHIFT_MS);
-  return dayjs(
-    new Date(
-      wall.getUTCFullYear(),
-      wall.getUTCMonth(),
-      wall.getUTCDate(),
-      wall.getUTCHours(),
-      wall.getUTCMinutes(),
-    ),
-  );
-}
-
-/** 列表展示：`1990-01-01 12:00`（+8 墙钟） */
-function formatBirth(ms: number): string {
-  const wall = new Date(ms + TZ_SHIFT_MS);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(
-    wall.getUTCDate(),
-  )} ${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
-}
 
 // ---------------------------------------------------------------------------
 // 经纬度度分标签（镜像 app 端 GeoCoordinate；解析/格式化/回填报
@@ -597,6 +560,15 @@ const AstroProfilePage: React.FC = () => {
         }
         return (
           <Space split={<Divider type="vertical" />} size={0} wrap={false}>
+            <a
+              onClick={() =>
+                history.push(
+                  `/astro/calculate/index?profileId=${encodeURIComponent(row.id)}`,
+                )
+              }
+            >
+              排盘
+            </a>
             <Access accessible={access.hasPerm(PERMS.astroProfile.edit)}>
               <a onClick={() => handleUpdateDoc(row)}>修改</a>
             </Access>

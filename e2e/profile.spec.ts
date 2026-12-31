@@ -286,6 +286,58 @@ test.describe
     });
 
     // ------------------------------------------------------------------
+    // 4.6 叶子节点「排盘」：入口位于「修改」前，跳转排盘页回填并自动排盘
+    // ------------------------------------------------------------------
+    test('叶子节点排盘：入口在修改前 + 携带资料回填并自动排盘', async () => {
+      await gotoProfile();
+      const folderRow = page
+        .getByRole('row', { name: new RegExp(tmpFolderName) })
+        .first();
+      await expect(folderRow).toBeVisible({ timeout: 10_000 });
+      // 资料夹行（非叶子）无排盘入口
+      await expect(folderRow.getByText('排盘', { exact: true })).toHaveCount(0);
+      // 先展开资料夹找到资料行
+      const folderIcon = folderRow.locator('.ant-table-row-expand-icon');
+      if (
+        await folderIcon.evaluate((el) => el.className.includes('collapsed'))
+      ) {
+        await folderIcon.click();
+      }
+      const docRow = page.getByRole('row', { name: tmpDocName }).first();
+      await expect(docRow).toBeVisible({ timeout: 10_000 });
+      // 操作列顺序：排盘在修改前面
+      const actionCell = docRow.locator('td').last();
+      await expect(actionCell.getByText('排盘', { exact: true })).toBeVisible();
+      await expect(actionCell.getByText('修改', { exact: true })).toBeVisible();
+      const cellText = await actionCell.innerText();
+      expect(cellText.indexOf('排盘')).toBeLessThan(cellText.indexOf('修改'));
+      // 点击排盘 → 跳转排盘管理并携带 profileId
+      await actionCell.getByText('排盘', { exact: true }).click();
+      await expect(page).toHaveURL(/\/astro\/calculate\/index\?profileId=/);
+      await expect(page.locator('[data-pw="chart-page"]')).toBeVisible({
+        timeout: 20_000,
+      });
+      // 表单字段回填
+      await expect(page.locator('[data-pw="name"]')).toHaveValue(tmpDocName);
+      await expect(page.locator('[data-pw="place"]')).toHaveValue('宜昌市');
+      await expect(page.locator('[data-pw="lon-deg"]')).toHaveValue('112');
+      await expect(page.locator('[data-pw="lon-min"]')).toHaveValue('33');
+      await expect(page.locator('[data-pw="lat-deg"]')).toHaveValue('27');
+      await expect(page.locator('[data-pw="lat-min"]')).toHaveValue('59');
+      // 信息卡同步 + 自动排盘出图
+      await expect(page.locator('[data-pw="info-name"]')).toHaveText(
+        tmpDocName,
+      );
+      await expect(page.locator('[data-pw="info-birth"]')).toContainText(
+        '1990-01-01 12:00',
+      );
+      await expect(page.locator('[data-pw="info-place"]')).toHaveText('宜昌市');
+      await expect(page.locator('[data-pw="chart-wheel"] svg')).toBeVisible({
+        timeout: 30_000,
+      });
+    });
+
+    // ------------------------------------------------------------------
     // 5. 资料修改 + 地图选点弹窗开关
     // ------------------------------------------------------------------
     test('资料：修改名称 + 地图选点弹窗可开可关', async () => {

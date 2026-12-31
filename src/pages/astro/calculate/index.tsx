@@ -15,6 +15,7 @@
  * 两者都成功才更新；失败 toast 服务端 msg、保留原盘（镜像 app 行为）。
  */
 import { EditOutlined, EnvironmentOutlined } from '@ant-design/icons';
+import { useLocation } from '@umijs/max';
 import { Button, Form, Input, InputNumber, message, Select } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -41,6 +42,7 @@ import { listProfiles } from '@/services/astro/profile';
 import './index.css';
 import AspectGridView from './AspectGrid';
 import ChartWheel from './ChartWheel';
+import { mapProfileToChartForm } from './profilePrefill';
 import { type ChartPageData, mapChartReport } from './reportMapper';
 import SubjectInfoCard from './SubjectInfoCard';
 import TabPanels from './TabPanels';
@@ -121,6 +123,9 @@ const LAT_MAX = 90;
 
 const AstroCalculatePage: React.FC = () => {
   const [form] = Form.useForm<ChartFormValues>();
+  const location = useLocation();
+  /** 档案管理「排盘」入口携带的资料 id */
+  const profileId = new URLSearchParams(location.search).get('profileId');
 
   /** 星盘 SVG（空 = 尚未排盘） */
   const [chartSvg, setChartSvg] = useState('');
@@ -135,13 +140,6 @@ const AstroCalculatePage: React.FC = () => {
     latitude: 0,
     longitude: 0,
   });
-
-  // -- 地图 key（listProfiles 响应 mapKey；失败静默隐藏地图入口） -------------
-  useEffect(() => {
-    listProfiles()
-      .then((list) => setMapKey(list.mapKey ?? ''))
-      .catch(() => setMapKey(''));
-  }, []);
 
   // -- 表单 ⇄ 展示 -----------------------------------------------------------
 
@@ -251,11 +249,41 @@ const AstroCalculatePage: React.FC = () => {
     };
   }, []);
 
+  // -- 初始化：demo 默认盘 + 档案跳转回填（profileId）并自动排盘 -------------
   useEffect(() => {
+    // 先按既有行为加载 demo 默认盘（避免等待网络期间表单空白）
     form.setFieldsValue(demoFormValues());
     refreshInfo();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+
+    let cancelled = false;
+    const init = async () => {
+      try {
+        const list = await listProfiles();
+        if (cancelled) return;
+        setMapKey(list.mapKey ?? '');
+        if (!profileId) return;
+        const doc = (list.documents ?? []).find((d) => d.id === profileId);
+        if (!doc) {
+          message.warning('未找到该档案资料，已加载默认示例');
+          return;
+        }
+        form.setFieldsValue({
+          ...demoFormValues(),
+          ...mapProfileToChartForm(doc),
+          house: DEFAULT_HOUSE,
+        });
+        refreshInfo();
+        void cast();
+      } catch {
+        if (cancelled) return;
+        setMapKey('');
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [cast, demoFormValues, form, profileId, refreshInfo]);
 
   const handleReset = useCallback(() => {
     form.setFieldsValue(demoFormValues());
