@@ -187,7 +187,11 @@
   }
   .chart-aspect-fit {
     position: static;
-    padding: 14px 16px;
+    /* 留白由外层 .chart-card 自带（14px 16px），此处不再叠加：
+       此前 padding:14px 16px 与卡片叠加成双重留白（左 32/上 28），
+       且格宽公式按 clientWidth（含此 padding）计算 → 表格伸进留白区
+       被边缘裁切（末列 MC 阶梯符号被裁半），归零后两问题同除 */
+    padding: 0;
   }
 }
 
@@ -206,7 +210,8 @@
 }
 .chart-aspect-fit--grow {
   position: static;
-  padding: 14px 16px;
+  /* 同上：留白由 .chart-card 自带，此处归零（避免双重留白 + 末列被裁） */
+  padding: 0;
 }
 .chart-aspect-table {
   display: grid;
